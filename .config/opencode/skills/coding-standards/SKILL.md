@@ -34,6 +34,15 @@ Constants become read-only class vars. Helpers become private or static methods.
 
 Push validation into pydantic, zod, or t3-env. No hand-written `if not x: raise ValueError`, no `typeof` chains, no regex guards on data a schema can type. Use literal types for fixed sets.
 
+Structured model output validates shape only. Invariants that depend on run state (cited sources came from this run, referenced IDs exist in the snapshot) belong in a validation method on the contract type.
+
+## Privacy and identity boundaries
+
+- Sensitivity gates every read, write, list, grouping, and export path, not only retrieval or delivery.
+- Personal or private tool content stays out of traces, logs, and persisted transcripts unless explicitly allowed; check recording flags at every boundary, not only the delivery channel.
+- OAuth and signed links bind the identity that completes the flow, not just signed state. Token refresh and disconnect are one conditional write; a stale refresh must not resurrect a disconnected row.
+- Deny and allowlist checks run on every entry point, including direct IDs and cached results, not only values populated by a search. Match entities on token boundaries, not raw substrings.
+
 ## Fail fast, no defensive code
 
 - Missing config or client: throw at startup. Don't return `null`, and don't set state to `None` for features that are off.
@@ -41,6 +50,7 @@ Push validation into pydantic, zod, or t3-env. No hand-written `if not x: raise 
 - No sanitizers or redaction for data the system is allowed to send.
 - Delete dead code, scratch files, and handoff docs in the same change.
 - Checks that must hold at runtime are real code, not assertions. Assertions can be stripped or disabled; they belong in tests.
+- A failed or malformed upstream response is an error, not an empty list or null fallback. Keep cause chains intact, and consume error classifications such as retryable or auth-refreshable instead of leaving dead flags.
 - Use the library's extension points (hooks, middleware, interceptors) for cross-cutting behavior instead of wrapping every call site.
 
 ## Errors

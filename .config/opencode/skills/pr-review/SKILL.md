@@ -141,6 +141,16 @@ Review: `nitpick: Use consistent image tag formatting.`
 
 Reply: `Fixed in <sha> with the other formatting nits.`
 
+## Review-debt sweep
+
+Before asking to merge a PR or ending a PR session, sweep open PRs authored by the user across the repo and its paired repo when both apply (for example a frontend repo and its backend service):
+
+- list unresolved and unreplied review threads; reply with the fix commit or a concrete rationale, and resolve verified fixes;
+- treat unresolved blocking or high findings as stop-ship even when the PR is old or already merged;
+- flag duplicate or superseded PRs;
+- when the user says not to wait on checks or reviews, report the pending state as incomplete and stop monitoring;
+- do nothing with GitHub Copilot reviews unless the user asks for it in the current session.
+
 ## Scope and completion
 
 - Do not refactor unrelated code while answering review feedback.

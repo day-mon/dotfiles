@@ -21,6 +21,15 @@ Apply to tests in any language. Framework references override these rules: `test
 - Never assert on generated SQL strings or call arguments when the result can be asserted instead.
 - Return correctly typed values from fakes; a generic mock where a typed result belongs hides contract drift.
 
+## Assertions that cannot pass silently
+
+- Await or return every async assertion. A floating `.resolves`/`.rejects`, promise, or unawaited assertion lets the test pass when the behavior breaks.
+- Make each test able to fail: never assert a value copied from your own fixture, and confirm the test fails when the behavior is removed.
+
+## Contract edge cases
+
+For parsers, validators, pagination, ranges, and external payloads, cover the cases that break naive code: empty vs missing arrays, malformed success payloads, short pages with a continuation token, alternate URL shapes, real calendar dates, inclusive range endpoints, missing days or zeros, duplicate keys, and whole-word vs substring matches.
+
 ## Parameterize
 
 Use the framework's parameterization (`pytest.mark.parametrize` with `pytest.param(..., id=...)`, `test.each`) for variations of one rule. Ids describe the case, not the values.

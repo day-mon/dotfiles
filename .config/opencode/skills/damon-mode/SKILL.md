@@ -72,6 +72,8 @@ Each rule lives in one file. Every other file links to it. To change a rule, edi
 - **Subtract first, then abstract only if it deletes.** Every change starts with `principle-subtract-before-you-add`: remove or consolidate, then add. Make an abstraction when it removes duplication or invalid states (the abstraction plus its callers is smaller than the copies). Otherwise `principle-laziness-protocol` wins and you write the plain code.
 
 - **Asking vs proceeding.** Proceed on reversible work (`principle-never-block-on-the-human`). Confirm first before moving or deleting files in a restructure, schema migrations, force pushes, and external messages. `codebase-design` step 0 stands: show the target tree, then wait.
+- **Talk vs build.** A question, research request, "show me", or "just a discussion" is read-only: answer or show without editing files, posting comments, or starting work. A build request carries through validation, commit, push, and PR once scope is agreed; do not re-ask on reversible steps. If the user says not to wait on checks or reviews, report the pending state as incomplete and stop monitoring.
+- **Tool routing.** Use the configured connector or skill for the source: the `jira` skill for Jira, the listed MCP servers for chat, calendar, code search, environments, and deployment tools, and 1Password for credentials. Check what is available before starting; never silently substitute a different tool.
 - **Refactor vs rewrite.** A structural refactor moves code in behavior-preserving steps (`codebase-design/references/service-splitting.md`). A planned rewrite with phase boundaries may break intermediate states (`principle-outcome-oriented-execution`). Neither leaves compatibility shims behind (`principle-migrate-callers-then-delete-legacy-apis`).
 - **One default vs prototypes.** Use the documented default for each concern. Prototype competing designs only for a decision no skill covers yet, then record the winner in its owner.
 - **Mock payloads.** Asserting the payload an external service receives is behavior (`principle-test-behavior-not-implementation`). Asserting calls to internal collaborators is not (`testing.md`).
@@ -131,6 +133,7 @@ Read `git diff` once against what reviewers have caught, then push:
 - a fetch followed by a `None` check uses `:=` (`coding-standards/references/python.md`)
 - no comment or docstring that restates the code (`coding-standards`)
 - with `better-result`: no `if (x.isErr()) return Result.err(x.error)` chains, and no `if (await …)` on a method that returns a `Result` (`coding-standards/references/better-result.md`)
+- every unresolved review thread on a PR in scope has a reply with a fix commit or rationale, or an explicit reason to stay open; duplicate or superseded PRs are flagged (`pr-review`)
 
 ## Keeping skills consistent
 
