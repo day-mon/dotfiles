@@ -35,6 +35,8 @@ if (!(element instanceof HTMLElement)) {
 
 Constants live on the class that uses them: `private static readonly MAX_STEPS = 8`. Helpers are private or static methods. Keep them module-level only when several classes share them.
 
+Inside a static method, refer to other statics through `this` (`this.MAX_STEPS`, `this.describe(part)`), not the class name. Instance methods still use the class name, because there `this` is the instance.
+
 ```typescript
 export class ConciergeAgent {
   static readonly MAX_STEPS = 20;
@@ -68,6 +70,8 @@ Keep signatures imposed by libraries unchanged.
 
 ## Error handling
 
+When the repository uses `better-result`, expected failures are values: read `better-result.md` in this folder before writing or reviewing code that can fail. The rules below apply to code without it, and to the seams with it.
+
 Do not write `try { } catch { }`. Use the callback chain or `better-result`.
 
 ```typescript
@@ -82,7 +86,7 @@ const history = await this.loadChannelHistory(conversationId)
 const parsed = Result.try(() => JSON.parse(text));
 ```
 
-- Never catch to rethrow or wrap. Let errors reach the global handler.
+- Never catch to rethrow or wrap. Without `better-result`, let errors reach the global handler. With it, wrap a throwing call once, at the I/O boundary, with `Result.tryPromise`, and return the `Result`.
 - `async` functions already wrap returns and throws. Never write `Promise.resolve` or `Promise.reject` inside them.
 - Know the error type. Catch the specific error (`instanceof`), not every error, when only one case is recoverable.
 

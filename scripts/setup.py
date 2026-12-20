@@ -216,10 +216,9 @@ async def copy_claude_files(paths: Paths) -> None:
 async def pi_setup(paths: Paths) -> None:
     """Wire the pi coding agent to the dotfiles single source of truth.
 
-    pi reuses the same instruction/style/skill files as Claude via symlinks,
+    pi reuses the same instruction/skill files as Claude via symlinks,
     so nothing is duplicated:
       ~/.pi/agent/AGENTS.md         -> .claude/CLAUDE.md
-      ~/.pi/agent/APPEND_SYSTEM.md  -> .claude/output-styles/damon.md
       ~/.agents/skills             -> .claude/skills        (pi auto-loads this)
 
     Portable config under .pi/agent/ (prompts, scripts, skills, themes)
@@ -247,14 +246,11 @@ async def pi_setup(paths: Paths) -> None:
         console.print(f"\U0001f517 linked {dst} \u2192 {src}", style="green")
 
     await relink(claude / "CLAUDE.md", paths.pi_agent / "AGENTS.md")
-    await relink(
-        claude / "output-styles" / "damon.md", paths.pi_agent / "APPEND_SYSTEM.md"
-    )
     await relink(claude / "skills", paths.agents / "skills")
 
     # Portable pi config — always symlinked from the repo (tracked).
     pi_agent_src = pi_src / "agent"
-    for name in ("extensions", "prompts", "scripts", "skills", "themes"):
+    for name in ("extensions", "learnings", "prompts", "scripts", "skills", "themes"):
         src = pi_agent_src / name
         if await src.exists():
             await relink(src, paths.pi_agent / name)

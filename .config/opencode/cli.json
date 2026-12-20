@@ -1,0 +1,23 @@
+{
+  "$schema": "https://opencode.ai/v2/cli.json",
+  "theme": {
+    "name": "opencode"
+  },
+  "session": {
+    "verbosity": "medium",
+    "markdown": "rendered",
+    "thinking": "show"
+  },
+  "attention": {
+    "sound": true,
+    "volume": 0.6
+  },
+  "debug": {
+    "devtools": true
+  },
+  "experimental": {
+    "rich_media": true,
+    "terminal-results": true,
+    "client-mcp": true
+  }
+}

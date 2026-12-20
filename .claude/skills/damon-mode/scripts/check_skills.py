@@ -27,7 +27,10 @@ class SkillLint:
     MANAGED_NAMES: ClassVar = frozenset(
         {"codebase-design", "coding-standards", "correct", "reflect", "unslop", "benchmark-checklist", "damon-mode"}
     )
-    EXTRA_ROOTS: ClassVar = (Path.home() / ".pi" / "agent" / "skills",)
+    EXTRA_ROOTS: ClassVar = (
+        Path.home() / ".pi" / "agent" / "skills",
+        Path.home() / ".important" / "dotfiles" / "skills-scoped" / "fastapi",
+    )
     HUB: ClassVar = "damon-mode"
     SIGNATURE_ONLY: ClassVar = frozenset({"fastapi-sqlalchemy/references/crud-mixin.md"})
     DOCSTRING_ALLOWED: ClassVar = frozenset({"fastapi-alembic"})

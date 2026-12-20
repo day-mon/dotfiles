@@ -116,7 +116,7 @@
   "theme": {
     "mode": "dark",
     "light": "Ayu Light",
-    "dark": "Ayu Dark",
+    "dark": "JetBrains Islands Dark",
   },
   "file_types": {
     "Dockerfile": ["Dockerfile*"],

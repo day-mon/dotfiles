@@ -3,91 +3,153 @@ name: pr-review
 description: >
   Use whenever reviewing a pull request or replying on one: posting review
   comments, answering reviewer comments, triaging review feedback, or deciding
-  what a PR review requires before merge. ALWAYS use this protocol for any PR
-  review work, including "review this PR", "review my PR", "review #123",
-  "reply to the comments", "address the feedback", "answer the review", or any
-  time PR review comments appear on screen. Same label grammar in both
-  directions: every comment the assistant POSTS gets a label, and every comment
-  the assistant RECEIVES is triaged by its label. Blocking and perf are
-  non-negotiable; questions get direct answers. When the request is only to
-  find issues in a diff, run deep-review for the analysis and use this skill
-  for how the findings are labeled and replied to.
+  what a PR review requires before merge. Follow Conventional Comments for
+  labels and decorations. Separate the kind of feedback from its blocking
+  status. Use for "review this PR", "review my PR", "review #123", "reply to
+  the comments", "address the feedback", "answer the review", or whenever
+  PR review comments appear on screen. When the request is only to find issues
+  in a diff, run deep-review for the analysis and use this skill to format
+  findings and replies.
 ---
 
-# PR Review
+# PR review
 
-One label grammar drives both halves of PR review: what we write on PRs, and
-how we respond to what reviewers write on ours.
+Follow [Conventional Comments](https://conventionalcomments.org/).
+The standard defines the format and labels. The merge policy and reply
+workflow below are local rules, not requirements of the standard.
 
-Grammar: `label(scope): body`
+## Format
 
-- `scope` = the file, module, or area the comment is about (e.g. `concierge`,
-  `db`, `docker`, or a service name). Lowercase, short, omit only when truly
-  global.
-- Labels: `blocking`, `perf`, `question`, `suggestion`, `nit`, `praise`.
+```text
+<label> [decorations]: <subject>
 
-Non-labeled comments from humans that clearly mean one of these still get
-triaged under the closest label.
+[discussion]
+```
 
-## Label contract
+Use one label. Optional decorations go in parentheses after a space,
+separated by commas. The subject states the concern or request. Use the
+optional discussion for evidence, consequences, and a concrete next step.
 
-Blocking is the only category not up for discussion. A reviewer who writes
-`blocking` has staked the merge on it; the reply must be a fix or evidence
-backed by sources, never deflection.
+```text
+issue (blocking, security): This query needs a tenant filter.
 
-| Label | Reply contract | Why |
+Fetching by record ID alone lets callers read another tenant's record.
+Bind the authenticated tenant ID in the predicate and add a cross-tenant test.
+```
+
+- Labels describe the kind of feedback, not its severity.
+- `blocking`, `non-blocking`, and `if-minor` are decorations, not labels.
+- An area such as `security`, `performance`, `db`, or `test` is an optional
+  decoration, not a required Conventional Commits scope.
+- Do not write `blocking(db):`, `perf(worker):`, or `nit(docker):`.
+  Write `issue (blocking, db):`, `issue (blocking, performance):`, or `nitpick:`.
+- Keep decorations few and useful. Never combine `blocking` and `non-blocking`.
+
+## Labels
+
+| Label | Intent | Response |
 |---|---|---|
-| `blocking(scope)` | Fix it, or refuse with cited evidence (docs, code, traces). Never silent, never "we can follow up later". Merge stays blocked until resolved. | Reviewer has staked merge on this. |
-| `perf(scope)` | Treat as blocking unless a measurement or cited fact shows the win is trivial. If trivial, reply with the evidence. | Perf concerns in this org tend to be real (DB queries, queues, hot paths). |
-| `question(scope)` | Answer directly in the reply, no code change. Ask a clarifying question back only when the ask is genuinely ambiguous. | A question is a request for information, not work. |
-| `suggestion(scope)` | Weigh it on the merits. Apply if cheap and correct; otherwise reply explaining why not. | Cheap improvements compound; cheap regressions do too. |
-| `nit(scope)` | Batch with other nits into one fix commit, or defer explicitly with a reason. No per-nit debate. | Nits are friction; minimize the round trips they cause. |
-| `praise(scope)` | One-line acknowledgement. Nothing else. | Padding praise wastes reviewer attention. |
+| `praise` | Sincere positive feedback. Look for something worth praising, but never invent praise to meet a quota. | A brief acknowledgement is enough. |
+| `nitpick` | Trivial, preference-based request. Non-blocking by nature. | Batch with other nits, or defer with a reason. Avoid per-nit debate. |
+| `suggestion` | A specific improvement with an explanation of why it helps. | Weigh the merits. Apply if appropriate, or explain why not. Honor any blocking decoration. |
+| `issue` | A concrete problem. Include a suggested resolution. If uncertain whether a problem exists, use `question`. | Fix it or provide evidence that resolves the concern. Honor its blocking status. |
+| `todo` | A small, trivial, necessary change. | Make the change, or explain why it is not needed. |
+| `question` | A request for clarification or investigation. | Answer directly. Investigate when needed. Do not assume a code change is requested, but fix a confirmed defect. |
+| `thought` | An idea for discussion or future work. Non-blocking by nature. | Discuss briefly if useful. No implied implementation commitment. |
+| `chore` | A required process task before acceptance. Link the process when possible. | Complete the task or provide evidence it is already satisfied or inapplicable. |
+| `note` | Information for the author. Always non-blocking. | No action required unless it reveals a separate issue. |
 
-## Writing review comments (posting on someone's PR)
+The standard also offers `typo`, `polish`, and `quibble`. Accept these when
+received. Use them when they communicate intent better than the labels above.
+`typo` is like `todo`, `polish` is like `suggestion`, and `quibble` is like
+`nitpick`.
 
-- Prefix every comment with its label: `blocking(api): this drops the WHERE clause and scans the table`, `question(db): is this index actually used by the hot query?`
-- One concern per comment. Never stack a `nit` under a `blocking`.
-- Inline comments on the exact line via `gh api`; a top-level summary comment for overall verdict.
-- Order the chat-window report for the requester: blocking first, then perf, question, suggestion, nit, praise.
+## Decorations and local merge policy
 
-## Replying to review comments (someone reviewed my PR)
+- `blocking`: Must be resolved before merge. Fix the concern or answer with
+  cited evidence from code, documentation, measurements, or traces. Do not
+  silently ignore it or defer it to a follow-up.
+- `non-blocking`: Does not prevent merge. Do not turn it into required work
+  because its topic is performance or because its label is `issue`.
+- `if-minor`: Address only if the change is minor or trivial. Otherwise
+  explain the deferral. This is not a merge gate by itself.
 
-1. Fetch comments: `gh pr view <N> --comments` for discussion, and
-   `gh api repos/{owner}/{repo}/pulls/<N>/reviews` plus
-   `gh api repos/{owner}/{repo}/pulls/<N>/comments` for inline threads.
-2. Classify each by label (explicit prefix, else infer closest label).
-3. Act per the contract table above. Make code changes first where required.
-4. Reply per-thread with `gh api repos/{owner}/{repo}/pulls/comments/<comment_id>/replies -f body="..."`.
-   One reply per thread; never a single mega-comment that answers everything off-thread.
-5. Commit fixes as `type(scope): address <area> review feedback`
-   (conventional commits, matching repo style, e.g. `fix(concierge): address routing review feedback`).
-6. Post the chat-window summary ordered blocking → perf → question → suggestion → nit, with each thread linked or quoted in one line.
+For comments we write, explicitly mark `issue`, `suggestion`, and `question`
+with `blocking` or `non-blocking` when acceptance depends on the distinction.
+Keep `praise`, `nitpick`, `thought`, and `note` non-blocking. Use a blocking
+`issue` rather than disguising a required fix as a nitpick.
 
-### Pushback is allowed when the reviewer is wrong
+For received comments without an explicit status, infer intent from the
+wording. Treat `todo` and `chore` as required unless explicitly non-blocking.
+Ask once if ambiguity changes the merge decision. Do not assume every
+`issue`, `suggestion`, or `question` blocks merge.
 
-If a `blocking` or any other comment is based on a false premise, answer with
-cited evidence (vendor docs, the source code itself, a trace) instead of
-complying. Compliance with a wrong "blocking" comment is worse than a
-respectful refusal: `blocking(zod): try/catch is the canonical pattern — see
-zod docs, JSON example` plus the link.
+Performance is a topic, not a label or an automatic severity. The local
+default is to treat a concrete, non-trivial performance regression as blocking
+unless measurements or cited facts show the impact is trivial. Respect an
+explicit `non-blocking` decoration. An unproven concern is a `question`, not
+a claimed regression. State the affected path and evidence; never invent
+measurements.
 
-## Reply examples
+## Writing review comments
 
-Reviewer writes `blocking(db): this query has no tenant filter`
-→ Fix the query, push the commit, reply: `Fixed in <sha>: added tenant_id predicate and a regression test.`
+- Prefix each new review finding with the Conventional Comments format.
+  Conversational replies and overall review summaries need not invent a label.
+- Write one concern per comment. Explain what is wrong, why it matters, and
+  what would resolve it. Pair an `issue` with a suggested fix in the same
+  comment, not a second label.
+- Put inline comments on the exact affected line via `gh api`. Use a
+  top-level summary for the overall verdict.
+- Order the chat report by blocking status first, then required tasks,
+  non-blocking improvements or questions, and informational feedback.
 
-Reviewer writes `perf(worker): this job holds the queue while awaiting the API`
-→ Either fix it, or reply with evidence: `Measured: p95 enqueue latency unaffected (12ms). The await is on the already-multiplexed HTTP client, not the worker loop. Happy to revisit if you have a trace showing otherwise.`
+## Replying to review comments
 
-Reviewer writes `question(concierge): should we fall back to Jira when Glean is empty?`
-→ `No — an empty Glean result is a valid answer; falling back would double the tool contract for a case the taxonomy already handles via the ticket tool.`
+1. Fetch discussion with `gh pr view <N> --comments`. Fetch reviews with
+   `gh api repos/{owner}/{repo}/pulls/<N>/reviews` and inline comments with
+   `gh api repos/{owner}/{repo}/pulls/<N>/comments`.
+2. Classify each thread by label, decorations, and requested action. Accept
+   unlabeled human comments. Interpret legacy `blocking(scope)`, `perf(scope)`,
+   and `nit(scope)` comments without requiring the reviewer to reformat them.
+3. On my own PRs, show the per-thread interpretation, recommendation, and
+   open questions in chat. Wait for agreement before changing code.
+4. After acting, reply in each thread with
+   `gh api repos/{owner}/{repo}/pulls/<N>/comments/<comment_id>/replies -f body="..."`.
+   State the fix and commit, answer the question, or provide evidence for
+   disagreement. Do not replace thread replies with one off-thread summary.
+5. Commit fixes using the repository's Conventional Commits style, such as
+   `fix(concierge): address routing review feedback`. Report the resulting
+   thread status in chat, with blocking threads first and each thread linked
+   or quoted.
 
-Reviewer writes `nit(docker): image tag formatting`
-→ Fold into the batched `chore(docker): address review nits` commit, reply `Done` on the thread.
+### Reply examples
 
-## Scope rules
+Review: `issue (blocking, db): This query has no tenant filter.`
 
-- Review-only: never refactor or "improve" unrelated code while answering review feedback.
-- If a comment points at pre-existing untouched code, say so on the thread and leave it out of the fix commit.
-- Never post, approve, or merge until every `blocking` and non-trivial `perf` thread is resolved or answered with evidence.
+Reply: `Fixed in <sha>: added the tenant_id predicate and a cross-tenant regression test.`
+
+Review: `question (blocking, performance): Does this await block the worker loop?`
+
+Reply with actual evidence, not an assumed result:
+`No. <source link> shows this runs on the multiplexed client. <measurement link> records the before/after queue latency under the same load.`
+
+Review: `question (non-blocking): Should an empty search fall back to Jira?`
+
+Reply: `No. An empty search is a valid result. The Jira tool handles explicit ticket lookups.`
+
+Review: `nitpick: Use consistent image tag formatting.`
+
+Reply: `Fixed in <sha> with the other formatting nits.`
+
+## Scope and completion
+
+- Do not refactor unrelated code while answering review feedback.
+- If a concern is pre-existing and untouched, say so and keep unrelated work
+  out of the fix commit. This alone does not dismiss a genuine release blocker.
+- Push back on false premises with cited evidence. A blocking decoration
+  requires resolution, not blind compliance. If the reviewer still disputes
+  the evidence, keep the thread open and the merge blocked.
+- Do not approve or merge with unresolved blocking concerns or required tasks.
+  Posting findings or replies is allowed while concerns remain open.
+- Follow the session's approval rules before posting externally. Never claim
+  a fix, measurement, test result, or resolved thread without evidence.

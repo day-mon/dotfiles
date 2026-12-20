@@ -20,3 +20,8 @@ secrets
 .pi/agent/prompts/new-project.md
 .claude/skills/.pi/
 *.zwc
+
+# local-only (not for public repo)
+.claude/skills/jira/
+.pi/agent/prompts/daily.md
+.pi/agent/skills/.pi/

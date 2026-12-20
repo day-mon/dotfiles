@@ -58,7 +58,8 @@ Produce a repository-specific target tree and dependency direction.
 Complete when:
 
 - every proposed file maps to exactly one row of the placement table;
-- each service, client, and repository class has its own file;
+- each service, client, and repository class has its own file, named by role (`<name>.client.ts` in TypeScript);
+- no one-off files: a small owned contract joins its owner, and related files share a folder;
 - composition goes through the framework's DI when one exists (FastAPI `Depends`, Nest providers); Dishka only for runnables without one (workers, CLI, cron); no `build_x()` free functions beyond the dependency functions the framework requires;
 - no package is named `core`, `common`, or `shared`;
 - every dependency crosses an explicit allowed boundary;
@@ -75,6 +76,8 @@ Apply these when they fit the repository; they are defaults, not mandates.
 - **One place declares what runs and when.** Prefer an explicit registry over discovery or scattered lists.
 - **Automatic recovery is bounded.** After a fixed number of attempts, failure is visible and a person decides; no silent retry loops.
 - **Escape hatches need deliberate opt-in.** A missing or default setting must never disable a safety check; require an explicit flag in an explicit environment.
+- **State every replica must see lives in the shared store, with a TTL.** A "this model is down" mark, a cooldown, or a claim goes in the database, never only in process memory. Add an in-memory cache only for a measured need, with a short TTL and local invalidation; cross-replica push (LISTEN/NOTIFY, pub/sub) only when staleness costs something real.
+- **Env holds secrets and per-deployment values; code holds the rest.** An ordered model list or a board id is a reviewed code setting next to the code that uses it.
 
 ### 5. Plan the migration
 

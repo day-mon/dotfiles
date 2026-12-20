@@ -60,6 +60,10 @@ Split a package further only when:
 
 Enforce the dependency direction in CI: `import-linter` (Python) or `tests/boundaries.test.ts` (TypeScript). When a boundary check fails, move the code instead of adding an exception.
 
+Name folders in a contract (`api.services`, `api.repositories`), not hand-written file lists: a list drifts and new files go unchecked. After writing a contract, break it once to prove it fires.
+
+A repository for a table that both apps touch lives in the db package. It returns rows, never an app's schemas, because packages never import apps.
+
 ## TypeScript / Bun
 
 ```json

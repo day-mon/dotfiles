@@ -13,7 +13,7 @@ Rule owners, precedence, and principles are indexed in `damon-mode`. When this s
 2. Read each applicable reference before changing or judging the code. Resolve these paths from this skill's directory. This step is complete when all matching references have been read:
    - Python source: `references/python.md`
    - Rust source: `references/rust.md`
-   - TypeScript source: `references/typescript.md`
+   - TypeScript source: `references/typescript.md`, plus `references/better-result.md` when the repository depends on `better-result`
    - React components or hooks: `references/react.md`, plus the TypeScript reference for `.ts` and `.tsx` files
    - Next.js 16.3+ with `cacheComponents: true`: `references/nextjs-cache-components.md`, plus the TypeScript and React references when applicable
    - Tests in any language: `references/testing.md`, plus `references/testing-pytest.md` (Python) or `references/testing-vitest.md` (TypeScript, React)
@@ -43,9 +43,12 @@ Push validation into pydantic, zod, or t3-env. No hand-written `if not x: raise 
 - Checks that must hold at runtime are real code, not assertions. Assertions can be stripped or disabled; they belong in tests.
 - Use the library's extension points (hooks, middleware, interceptors) for cross-cutting behavior instead of wrapping every call site.
 
-## Errors go to one handler
+## Errors
 
-Raise or throw typed errors from a root `AppError`. One global handler maps them. Never catch an error just to rethrow, wrap, or log it again.
+- **Python and frameworks that map exceptions (FastAPI, Nest):** raise typed errors from a root `AppError`. One global handler maps them.
+- **TypeScript with `better-result`:** expected failures are `TaggedError` values in a `Result`, impossible states are `panic`, and one boundary per flow maps each error to its outcome with `matchError`. The global handler only sees defects (`Panic`). Read `references/better-result.md`.
+
+Either way, never catch an error just to rethrow, wrap, or log it again.
 
 ## Make related writes atomic
 

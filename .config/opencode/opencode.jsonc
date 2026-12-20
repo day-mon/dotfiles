@@ -1,19 +1,21 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "instructions": ["../.claude/.rules/**/*.md"],
+  "permissions": [
+    { "action": "skill", "resource": "canvas-*", "effect": "deny" },
+  ],
   "agent": {
     "general": {
-      "prompt": "{file:./prompts/damon.md}",
+      "prompt": "{file:./prompts/i-have-adhd.md}",
       "temperature": 0,
     },
     "build": {
-      "prompt": "{file:./prompts/damon.md}",
+      "prompt": "{file:./prompts/i-have-adhd.md}",
       "temperature": 0,
     },
-    "plan": {
-      "prompt": "{file:./prompts/plan.md}",
-      "temperature": 0,
-    },
+  },
+  "agents": {
+    "plan": { "disabled": true },
   },
   "lsp": {
     "pyright": {
@@ -46,24 +48,14 @@
       },
       "extensions": [".py", ".pyi", ".pyw"],
     },
-    "biome": {
-      "command": ["bunx", "--bun", "@biomejs/biome", "lsp-proxy"],
+    "oxlint": {
+      "command": ["sh", "/Users/dmontague/.important/dotfiles/.config/opencode/scripts/oxlint.sh"],
       "initialization": {
-        "inline_config": {
-          "linter": {
-            "rules": {
-              "performance": "all",
-              "correctness": "all",
-              "suspicious": "all",
-              "complexity": "all",
-            },
-            "domains": {
-              "playwright": "all",
-              "test": "all",
-              "types": "all",
-              "react": "all",
-            },
-          },
+        "settings": {
+          "run": "onType",
+          "disableNestedConfig": false,
+          "fixKind": "safe_fix",
+          "unusedDisableDirectives": "deny",
         },
       },
       "extensions": [
@@ -77,9 +69,31 @@
         ".cts",
       ],
     },
+    "react-doctor": {
+      // react-doctor removed experimental-lsp after 0.9.12; pin the last LSP build.
+      "command": [
+        "npx",
+        "--yes",
+        "react-doctor@0.9.12",
+        "experimental-lsp",
+        "--stdio",
+      ],
+      "initialization": {
+        "scanOnType": true,
+      },
+      "extensions": [".ts", ".tsx", ".js", ".jsx", ".mts", ".mjs", ".html"],
+    },
     "pyrefly": {
-      "command": ["uvx", "--python", "3.12", "pyrefly", "lsp"],
+      "command": ["pyrefly", "lsp"],
       "extensions": [".py", ".pyi", ".pyw"],
+    },
+  },
+  "formatter": {
+    "prettier": { "disabled": true },
+    "biome": { "disabled": true },
+    "oxfmt": {
+      "command": ["sh", "/Users/dmontague/.important/dotfiles/.config/opencode/scripts/oxfmt.sh", "$FILE"],
+      "extensions": [".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"],
     },
   },
   "watcher": {
@@ -93,13 +107,108 @@
   },
   "disabled_providers": [],
   "mcp": {
-    "github_search": {
-      "type": "remote",
-      "enabled": true,
-      "url": "https://mcp.grep.app",
+    "servers": {
+      "github_search": {
+        "type": "remote",
+        "url": "https://mcp.grep.app",
+      },
+      "1password": {
+        "type": "local",
+        "command": ["1password-mcp"],
+      },
+      "reui": {
+        "type": "remote",
+        "url": "https://mcp.reui.io",
+      },
+      "superlogical": {
+        "type": "remote",
+        "url": "https://www.superlogical.com/rex/community-mcp",
+        "disabled": true,
+      },
+      "shadcn": {
+        "type": "local",
+        "command": ["npx", "shadcn@latest", "mcp"],
+      },
     },
   },
   "provider": {
+    "litellm": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "LiteLLM",
+      "options": {
+        "baseURL": "{env:LITELLM_BASE_URL}/v1",
+        "apiKey": "{env:LITELLM_API_KEY}"
+      },
+      "models": {
+        "claude-sonnet-4-6": { "limit": { "context": 1000000, "output": 128000 } },
+        "claude-sonnet-5": { "limit": { "context": 1000000, "output": 128000 } },
+        "claude-sonnet-5-5": { "limit": { "context": 1000000, "output": 128000 } },
+        "claude-sonnet-5-5[1m]": { "limit": { "context": 1000000, "output": 128000 } },
+        "claude-sonnet-5[1m]": { "limit": { "context": 1000000, "output": 128000 } },
+        "claude-sonnet-4-6[1m]": { "limit": { "context": 1000000, "output": 128000 } },
+        "claude-opus-4-6": { "limit": { "context": 1000000, "output": 128000 } },
+        "claude-opus-4-6[1m]": { "limit": { "context": 1000000, "output": 128000 } },
+        "claude-opus-4-7": { "limit": { "context": 1000000, "output": 128000 } },
+        "claude-opus-4-7[1m]": { "limit": { "context": 1000000, "output": 128000 } },
+        "claude-opus-4-8": { "limit": { "context": 1000000, "output": 128000 } },
+        "claude-opus-4-8[1m]": { "limit": { "context": 1000000, "output": 128000 } },
+        "claude-haiku-4-5-20251001": { "limit": { "context": 200000, "output": 64000 } },
+        "claude-haiku-5-5": { "limit": { "context": 1000000, "output": 128000 } },
+        "claude-fable-5": { "limit": { "context": 1000000, "output": 128000 } },
+        "claude-fable-5[1m]": { "limit": { "context": 1000000, "output": 128000 } },
+        "claude-fable-5-1": { "limit": { "context": 1000000, "output": 128000 } },
+        "claude-fable-5-1[1m]": { "limit": { "context": 1000000, "output": 128000 } },
+        "claude-fable-5-2": { "limit": { "context": 1000000, "output": 128000 } },
+        "claude-opus-5": { "limit": { "context": 1000000, "output": 128000 } },
+        "claude-opus-5[1m]": { "limit": { "context": 1000000, "output": 128000 } },
+        "claude-opus-5-5": { "limit": { "context": 1000000, "output": 128000 } },
+        "claude-opus-5-5[1m]": { "limit": { "context": 1000000, "output": 128000 } },
+        "gpt-6-astra": { "limit": { "context": 272000, "output": 128000 } },
+        "gpt-6.2-astra": { "limit": { "context": 272000, "output": 128000 } },
+        "gpt-6.3-astra": { "limit": { "context": 272000, "output": 128000 } },
+        "gpt-6.1-terra": { "limit": { "context": 272000, "output": 128000 } },
+        "gpt-5.6-sol": { "limit": { "context": 272000, "output": 128000 } },
+        "gpt-6-sol": { "limit": { "context": 272000, "output": 128000 } },
+        "gpt-6.1-sol": { "limit": { "context": 922000, "output": 128000 } },
+        "gpt-5.3-codex-spark": { "limit": { "context": 128000, "output": 128000 } },
+        "gpt-5.2": { "limit": { "context": 272000, "output": 64000 } },
+        "gpt-5.4-pro": { "limit": { "context": 1050000, "output": 128000 } },
+        "gpt-5.3-instant": { "limit": { "context": 128000, "output": 64000 } },
+        "gpt-6-astra-law": { "limit": { "context": 922000, "output": 128000 } },
+        "gpt-5.1-codex-mini": { "limit": { "context": 272000, "output": 64000 } },
+        "gpt-5.1-codex-max": { "limit": { "context": 272000, "output": 128000 } },
+        "gpt-6.2-astra-law": { "limit": { "context": 922000, "output": 128000 } },
+        "gpt-5.4": { "limit": { "context": 1050000, "output": 128000 } },
+        "gpt-5.3-chat-latest": { "limit": { "context": 128000, "output": 64000 } },
+        "gpt-5.2-codex": { "limit": { "context": 272000, "output": 128000 } },
+        "gpt-rosalind-discovery": { "limit": { "context": 128000, "output": 16384 } },
+        "gpt-6-rosalind": { "limit": { "context": 922000, "output": 128000 } },
+        "gpt-6.2-sol": { "limit": { "context": 272000, "output": 128000 } },
+        "gpt-6-luna": { "limit": { "context": 272000, "output": 128000 } },
+        "gpt-5.6-luna": { "limit": { "context": 272000, "output": 128000 } },
+        "gpt-5.6-terra": { "limit": { "context": 272000, "output": 128000 } },
+        "gpt-5.5": { "limit": { "context": 272000, "output": 128000 } },
+        "gpt-5.4-mini": { "limit": { "context": 272000, "output": 128000 } },
+        "gpt-5.3-codex": { "limit": { "context": 272000, "output": 128000 } },
+        "glm-5-2": { "limit": { "context": 1048576, "output": 262000 } },
+        "glm-5-2[1m]": { "limit": { "context": 1048576, "output": 262000 } },
+        "glm-5-3-flash": { "limit": { "context": 1048576, "output": 262000 } },
+        "glm-5-3": { "limit": { "context": 1048576, "output": 262000 } },
+        "minimax-m3": { "limit": { "context": 262144, "output": 262144 } },
+        "reflection-beam-1.0": { "limit": { "context": 1048576, "output": 262144 } },
+        "deepseek-v4-pro": { "limit": { "context": 1048576, "output": 262000 } },
+        "deepseek-v4-flash": { "limit": { "context": 262144, "output": 262144 } },
+        "deepseek-v4.1-flash": { "limit": { "context": 1048576, "output": 262000 } },
+        "deepseek-v4.1-flash-1017": { "limit": { "context": 1048576, "output": 262000 } },
+        "deepseek-v4.1-flash-1214": { "limit": { "context": 1048576, "output": 262000 } },
+        "qwen-3-8-27b": { "limit": { "context": 262144, "output": 262144 } },
+        "nemotron-3.5-super-vl-120b-a12b": { "limit": { "context": 1048576, "output": 262144 } },
+        "cw-kimi-k3": { "limit": { "context": 1048576, "output": 262000 } },
+        "smart-router": { "limit": { "context": 128000, "output": 16384 } },
+        "claude-smart-router": { "limit": { "context": 128000, "output": 16384 } },
+        "gpt-smart-router": { "limit": { "context": 128000, "output": 16384 } }
+      }
+    },
     "Company": {
       "npm": "@ai-sdk/openai-compatible",
       "name": "{env:OPENCODE_COMPANY_NAME}",
@@ -171,5 +280,23 @@
       },
     },
   },
-  "plugin": ["opencode-notify"],
+  "providers": {
+    "opencode": {
+      "models": {
+        "big-pickle": { "disabled": true },
+        "deepseek-v4.1-flash-free": { "disabled": true },
+        "flint-v1.1-free": { "disabled": true },
+        "hy4-flash-free": { "disabled": true },
+        "iceman-free": { "disabled": true },
+        "mimo-v2.6-flash-free": { "disabled": true },
+        "muse-ember-1.1-free": { "disabled": true },
+        "nemotron-3.5-lightning-free": { "disabled": true },
+        "nemotron-3.5-super-vl-free": { "disabled": true },
+        "subq-savant-1.4-free": { "disabled": true },
+      },
+    },
+  },
+  "experimental": {
+    "mcp_apps": true
+  },
 }

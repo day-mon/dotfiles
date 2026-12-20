@@ -48,3 +48,16 @@ fi
 
 # sentry
 fpath=("/Users/dmontague/.local/share/zsh/site-functions" $fpath)
+
+# pi: extended provider prompt-cache retention (1h TTL where supported)
+export PI_CACHE_RETENTION=long
+
+
+# Added by Antigravity CLI installer
+export PATH="/Users/dmontague/.local/bin:$PATH"
+
+# bun completions
+[ -s "/Users/dmontague/.bun/_bun" ] && source "/Users/dmontague/.bun/_bun"
+
+# opencode
+export PATH=/Users/dmontague/.opencode/bin:$PATH

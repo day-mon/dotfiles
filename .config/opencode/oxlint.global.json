@@ -1,0 +1,107 @@
+{
+  "options": {
+    "typeAware": true,
+    "typeCheck": true
+  },
+  "plugins": [
+    "typescript",
+    "unicorn",
+    "oxc",
+    "import",
+    "promise",
+    "vitest"
+  ],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "env": {
+    "builtin": true,
+    "node": true
+  },
+  "rules": {
+    "oxc/no-accumulating-spread": "warn",
+    "array-callback-return": "warn",
+    "default-case-last": "warn",
+    "eqeqeq": "warn",
+    "guard-for-in": "warn",
+    "import/no-cycle": "warn",
+    "import/no-nodejs-modules": "off",
+    "typescript/no-extraneous-class": "off",
+    "max-params": "warn",
+    "no-alert": "warn",
+    "no-bitwise": "warn",
+    "no-case-declarations": "warn",
+    "no-console": "warn",
+    "no-constructor-return": "warn",
+    "no-div-regex": "warn",
+    "no-empty": "warn",
+    "no-eq-null": "warn",
+    "no-extra-label": "warn",
+    "no-fallthrough": "warn",
+    "no-implicit-coercion": "warn",
+    "no-inner-declarations": "warn",
+    "no-label-var": "warn",
+    "no-lone-blocks": "warn",
+    "no-proto": "warn",
+    "no-prototype-builtins": "warn",
+    "no-redeclare": "warn",
+    "no-regex-spaces": "warn",
+    "no-return-assign": "warn",
+    "no-self-compare": "warn",
+    "no-sequences": "warn",
+    "no-template-curly-in-string": "warn",
+    "no-undef": "warn",
+    "no-use-before-define": "warn",
+    "no-var": "warn",
+    "no-void": "warn",
+    "no-nested-ternary": "warn",
+    "prefer-numeric-literals": "warn",
+    "prefer-regex-literals": "warn",
+    "prefer-rest-params": "warn",
+    "promise/no-nesting": "warn",
+    "radix": "warn",
+    "typescript/adjacent-overload-signatures": "warn",
+    "typescript/ban-types": "warn",
+    "typescript/dot-notation": "warn",
+    "typescript/no-explicit-any": "warn",
+    "typescript/no-invalid-void-type": "warn",
+    "typescript/prefer-find": "warn",
+    "typescript/prefer-optional-chain": "warn",
+    "typescript/require-await": "off",
+    "unicorn/error-message": "warn",
+    "unicorn/no-array-for-each": "warn",
+    "unicorn/no-document-cookie": "warn",
+    "unicorn/no-instanceof-array": "warn",
+    "unicorn/no-useless-switch-case": "warn",
+    "unicorn/no-useless-undefined": "warn",
+    "unicorn/prefer-array-index-of": "warn",
+    "unicorn/prefer-date-now": "warn",
+    "unicorn/require-number-to-fixed-digits-argument": "warn",
+    "vitest/max-nested-describe": "warn",
+    "vitest/no-conditional-expect": "off",
+    "vitest/no-standalone-expect": "off",
+    "vitest/require-mock-type-parameters": "off",
+    "vitest/require-to-throw-message": "off",
+    "typescript/consistent-return": "off",
+    "typescript/no-unsafe-type-assertion": "off",
+    "no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "regex": "^\\.\\./",
+            "message": "Import from src with @/ and from tests with @tests/ instead of a parent-relative path."
+          }
+        ]
+      }
+    ],
+    "no-restricted-globals": [
+      "error",
+      {
+        "name": "fetch",
+        "message": "Use ky for HTTP requests."
+      }
+    ]
+  }
+}

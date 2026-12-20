@@ -51,16 +51,21 @@ Vitest has no `conftest.py`; the same job is split across three files.
 |---|---|
 | root `conftest.py` fixtures | `tests/fixtures.ts`: one extended `test` every file imports |
 | nested `tests/<area>/conftest.py` | `tests/<area>/fixtures.ts`: extends the root `test` |
-| autouse session setup (MSW server) | `tests/setup.ts`, listed in `setupFiles` |
+| autouse session setup (MSW server) | `tests/support/msw/setup.ts`, listed in `setupFiles` |
 
 ```text
 tests/
-├── setup.ts                 msw server lifecycle (setupFiles)
 ├── fixtures.ts              root `test`: settings, clients, services, app
 ├── factories.ts             fishery factories
-├── mocks/
-│   ├── handlers.ts          default msw handlers + upstream URLs
-│   └── server.ts            `setupServer(...handlers)`, imported by setup and tests
+├── support/
+│   └── msw/
+│       ├── handlers/
+│       │   ├── index.ts         collects every service's handlers
+│       │   ├── open-meteo.ts    URL helpers + default happy-path handlers for one service
+│       │   └── jira.ts
+│       ├── node.ts              `setupServer(...handlers)`, imported by setup and tests
+│       ├── requests.ts          `recordRequests()`, `requestsTo()`, `jsonTo()`
+│       └── setup.ts             server lifecycle (setupFiles)
 ├── clients/open-meteo.test.ts
 └── weather/
     ├── fixtures.ts          area `test`: extends root with weather-only fixtures
@@ -125,8 +130,8 @@ import { HttpResponse, http } from "msw/http";
 import { describe, expect } from "vitest";
 import { CityNotFoundError } from "../../src/platform/errors";
 import { SettingsFactory } from "../factories";
-import { GEOCODING_URL } from "../mocks/handlers";
-import { server } from "../mocks/server";
+import { GEOCODING_URL } from "../support/msw/handlers/open-meteo";
+import { server } from "../support/msw/node";
 import { test } from "./fixtures";
 
 test("caches the tracked cities", async ({ trackedWeather }) => {
@@ -198,22 +203,73 @@ test.for([
 
 Mock the network, not `fetch` or your client. Keep the server in its own module so `setup.ts` and tests share one instance.
 
+Each upstream service gets one handler file: its URL helpers and default happy-path responses. `handlers/index.ts` collects them, and the server starts with all of them, so a test only overrides what it is about.
+
 ```ts
-// tests/mocks/server.ts
+// tests/support/msw/handlers/jira.ts
+import { http, HttpResponse } from "msw/http";
+
+export const jiraSite = "https://jira.test";
+
+export function jira(path: string) {
+  return new URL(path, jiraSite).href;
+}
+
+export const handlers = [
+  http.post(jira("/rest/api/3/issue"), () => HttpResponse.json({ id: "1", key: "ONCALL-7" })),
+];
+```
+
+```ts
+// tests/support/msw/handlers/index.ts
+import { handlers as jiraHandlers } from "./jira";
+import { handlers as forecastHandlers } from "./open-meteo";
+
+export const handlers = [...jiraHandlers, ...forecastHandlers];
+```
+
+```ts
+// tests/support/msw/node.ts
 import { setupServer } from "msw/node";
-import { handlers } from "./handlers";
+import { handlers } from "./handlers/index";
 
 export const server = setupServer(...handlers);
 ```
 
 ```ts
-// tests/setup.ts
+// tests/support/msw/setup.ts
 import { afterAll, afterEach, beforeAll } from "vitest";
-import { server } from "./mocks/server";
+import { server } from "./node";
 
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
+```
+
+`requests.ts` records requests for the tests that check them. Call `recordRequests()` once at file scope; use it only when the request is the observable contract (the payload sent to Jira, the query sent to Loki).
+
+```ts
+// tests/support/msw/requests.ts
+export function recordRequests(): Request[] {
+  const requests: Request[] = [];
+  const record = ({ request }: LifeCycleEventsMap["request:start"][0]) => {
+    requests.push(request.clone());
+  };
+  beforeAll(() => server.events.on("request:start", record));
+  afterEach(() => { requests.length = 0; });
+  afterAll(() => server.events.removeListener("request:start", record));
+  return requests;
+}
+
+export function requestsTo(requests: readonly Request[], method: string, url: string) {
+  return requests.filter(
+    (request) => request.method === method && matchRequestUrl(new URL(request.url), url).matches,
+  );
+}
+
+export async function jsonTo(requests: readonly Request[], method: string, url: string) {
+  return Promise.all(requestsTo(requests, method, url).map(async (request) => request.clone().json()));
+}
 ```
 
 ```ts
@@ -221,12 +277,12 @@ afterAll(() => server.close());
 import { HttpResponse, http } from "msw/http";
 import { describe, expect } from "vitest";
 import { test } from "../fixtures";
-import { FORECAST_URL } from "../mocks/handlers";
-import { server } from "../mocks/server";
+import { forecast } from "../support/msw/handlers/open-meteo";
+import { server } from "../support/msw/node";
 
 describe("GET /v1/weather/:city", () => {
   test("returns 424 when the forecast upstream fails", async ({ app }) => {
-    server.use(http.get(FORECAST_URL, () => new HttpResponse(null, { status: 503 })));
+    server.use(http.get(forecast("/v1/forecast"), () => new HttpResponse(null, { status: 503 })));
 
     const response = await app.request("/v1/weather/Berlin");
 
@@ -236,7 +292,9 @@ describe("GET /v1/weather/:city", () => {
 ```
 
 - Test HTTP apps without a server: Hono's `app.request(path)` returns a `Response`.
-- Put upstream URLs in `tests/mocks/handlers.ts` and build settings from them in the factory, so handlers and the client can't disagree.
+- Put upstream URLs in the service's handler file and build settings from them in the factory, so handlers and the client can't disagree.
+- A test-specific fake upstream (a scripted fake model) registers its own handler with `server.use(fake.handler())`.
+- On MSW 2, import `http`/`HttpResponse` from `msw` and use `onUnhandledRequest: "error"`.
 - MSW 3 imports: `http`/`HttpResponse` from `msw/http`, `setupServer` from `msw/node`, `delay` from `msw/utils/delay`.
 - `onUnhandledFrame: "error"` so a request nobody mocked fails the test.
 - Per-test responses go through `server.use(...)`; `resetHandlers` undoes them.
@@ -250,11 +308,20 @@ describe("GET /v1/weather/:city", () => {
 
 Type every mock: `vi.fn<typeof fetchWeather>()`. Never assert that an internal helper was called; assert what the caller sees.
 
+## Make real failures
+
+Prefer breaking a real dependency over mocking a failure:
+
+- **Database:** run the real migrations on an in-process database (PGlite) and empty the tables before each test. To prove a store outage, change the schema for one test (rename a table, add a constraint that rejects the write) and undo it in `onTestFinished`.
+- **Key-value store:** wrap the real test store so keys under the app's prefix reject, while the framework's own keys keep working.
+- **Upstream:** return the status from MSW (`529`, `400`), not a thrown error from a mock.
+
 ## Time and environment
 
 - Fake the clock in a fixture (the `now` fixture above): `vi.useFakeTimers({ now })`, restored in `onCleanup`. In Vitest 5 this also fakes `Temporal`.
 - Advance time with `await vi.advanceTimersByTimeAsync(ms)`, not the sync version, when promises are involved.
 - `vi.stubEnv("KEY", "value")`, never assign `process.env` directly; `unstubEnvs` restores it.
+- When rows are ordered by time-based ids (UUIDv7), give tests a clock that only moves forward (`vi.setSystemTime` to a value past the previous one), even across tests, or rows created in the same millisecond sort at random and ordering tests flake.
 
 ## Factories with fishery
 

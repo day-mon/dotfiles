@@ -44,7 +44,7 @@ while chunk := file.read(8192):
     process(chunk)
 ```
 
-Use a normal assignment when the expression gains nothing from being inline.
+A fetch followed by a `None` check always uses it: `if (row := await repo.get(id)) is None: raise NotFoundError`, never `row = await repo.get(id)` on one line and `if row is None` on the next. Use a normal assignment when the expression gains nothing from being inline.
 
 ## Parameter boundaries
 
@@ -79,4 +79,4 @@ No `assert` in app code: `python -O` strips it. Narrow types with an explicit ch
 
 No docstrings or comments by default. If the repository requires docstrings, match its existing style.
 
-Before completing Python work, verify every changed signature is typed, constants live on their class and cannot be mutated, validation lives in pydantic, and no comment restates the code.
+Before completing Python work, verify every changed signature is typed, constants live on their class and cannot be mutated, validation lives in pydantic, every fetch-then-`None`-check uses `:=`, no collaborator is built inside a method, and no comment restates the code.

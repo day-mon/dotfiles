@@ -47,18 +47,20 @@ Each rule lives in one file. Every other file links to it. To change a rule, edi
 |---|---|
 | Comments and docstrings, naming, guard clauses, errors, logging, constants as `ClassVar` | `coding-standards` |
 | Python specifics (types, `Literal`, `:=`, pydantic validation, no `assert`) | `coding-standards/references/python.md` |
+| TypeScript code that returns, composes, or handles a `Result` (`better-result`: `TaggedError`, `panic`, `gen`, `match`, `matchError`) | `coding-standards/references/better-result.md` |
 | Tests: factories, real database, fakes one layer up | `coding-standards/references/testing.md` |
 | pytest idioms (config, fixtures, parametrize, polyfactory, testcontainers) | `coding-standards/references/testing-pytest.md` |
-| Vitest idioms (`test.extend`, `test.for`, MSW 3, Browser Mode) | `coding-standards/references/testing-vitest.md` |
+| Vitest idioms (`test.extend`, `test.for`, MSW handlers per service, real failures, Browser Mode) | `coding-standards/references/testing-vitest.md` |
 | Structure levels, placement table, DI (`Depends` first, Dishka for workers/CLI) | `codebase-design` |
+| File naming (including TypeScript `<name>.<role>.ts`), no one-off files, when to add a layer, repository/service/transaction/schema rules, Postgres defaults (UUIDv7, dedicated schema) | `codebase-design` (`references/feature-structure.md`, `references/component-roles.md`) |
 | Library defaults (aiohttp, pydantic-settings, procrastinate, Dishka) and the client class shape | `codebase-design/references/python/library-choices.md` |
 | Settings, secrets, discriminated-union backends | `fastapi-config` |
 | App factory, lifespan, middleware, error handlers | `fastapi-app-composition` |
 | `Depends` aliases | `fastapi-dependencies` |
 | Routes and path operations | `fastapi-routing` |
-| `api/v<n>/<domain>/` slice layout | `fastapi-module-structure` |
+| Per-resource routes, schemas, and errors folders; where services and repositories go in a FastAPI app | `fastapi-module-structure` |
 | FastAPI client wiring | `fastapi-http-clients` |
-| Models, mixins, sessions | `fastapi-sqlalchemy` |
+| Models, mixins, sessions, query helpers on models (hybrids, filter classmethods, join relationships) | `fastapi-sqlalchemy` |
 | Migrations and drift checks | `fastapi-alembic` |
 | Queues and periodic jobs | `fastapi-background-tasks` |
 | Response shape for the reader | `i-have-adhd` |
@@ -73,7 +75,9 @@ Each rule lives in one file. Every other file links to it. To change a rule, edi
 - **Refactor vs rewrite.** A structural refactor moves code in behavior-preserving steps (`codebase-design/references/service-splitting.md`). A planned rewrite with phase boundaries may break intermediate states (`principle-outcome-oriented-execution`). Neither leaves compatibility shims behind (`principle-migrate-callers-then-delete-legacy-apis`).
 - **One default vs prototypes.** Use the documented default for each concern. Prototype competing designs only for a decision no skill covers yet, then record the winner in its owner.
 - **Mock payloads.** Asserting the payload an external service receives is behavior (`principle-test-behavior-not-implementation`). Asserting calls to internal collaborators is not (`testing.md`).
+- **Errors by stack.** In TypeScript repositories that depend on `better-result`, `coding-standards/references/better-result.md` wins over the `AppError` + global handler rule: expected failures are returned `Result`s and the global handler only sees `Panic`. Python and exception-mapping frameworks keep `AppError`.
 - **Alembic docstrings.** Migration files keep Alembic's revision docstring; it is the one docstring exception.
+- **Copilot reviews.** Do nothing with GitHub Copilot on a PR unless Damon asks for it in the current session: don't request or re-request its review, wait for it, act on its comments, reply to them, or resolve its threads. A Copilot review is never a completion gate. This overrides repository PR workflows that require one, such as a repository's PR completion workflow.
 
 ## Principles: when each applies
 
@@ -115,6 +119,18 @@ Read the leaf in full before citing it.
 - `reflect`: end of a session; route learnings into the owning skill.
 - `unslop`: final pass on any prose.
 - `benchmark-checklist`: before acting on a perf number.
+- `pr-proof-video`: recording before/after video evidence for a PR against a local stack.
+
+## Before you push
+
+Read `git diff` once against what reviewers have caught, then push:
+
+- collaborators come in through the constructor, never built inside a method (`codebase-design`)
+- no second `service.py` or `repository.py`; each file is named for its class (`feature-structure.md`)
+- repositories import no `schemas.py` and never commit; services open the transaction (`component-roles.md`)
+- a fetch followed by a `None` check uses `:=` (`coding-standards/references/python.md`)
+- no comment or docstring that restates the code (`coding-standards`)
+- with `better-result`: no `if (x.isErr()) return Result.err(x.error)` chains, and no `if (await …)` on a method that returns a `Result` (`coding-standards/references/better-result.md`)
 
 ## Keeping skills consistent
 

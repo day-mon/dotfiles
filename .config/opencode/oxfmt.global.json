@@ -1,0 +1,14 @@
+{
+  "semi": false,
+  "quoteProps": "preserve",
+  "printWidth": 80,
+  "singleAttributePerLine": true,
+  "bracketSameLine": false,
+  "ignorePatterns": [
+    "dist/**",
+    "coverage/**",
+    ".agents/**",
+    ".claude/**",
+    ".pi/**"
+  ]
+}
