@@ -25,3 +25,5 @@ secrets
 .claude/skills/jira/
 .pi/agent/prompts/daily.md
 .pi/agent/skills/.pi/
+.config/jj/repos/
+.config/jj/workspaces/
