@@ -9,21 +9,12 @@ secrets
 *DS_Store*
 *.config/opencode/dcp.jsonc*
 **/__pycache__/**
-.claude/skills/local-only-skill/
-
-# pi agent runtime artifacts (kept on disk, not tracked)
-.pi/mcp-traces/
-.pi/agent/mcp.json
-.pi/agent/configs/mcp.json
-.pi/agent/models.json
-.pi/agent/settings.json
-.pi/agent/prompts/new-project.md
-.claude/skills/.pi/
+.config/opencode/skills/local-only-skill/
 *.zwc
 
 # local-only (not for public repo)
-.claude/skills/jira/
-.pi/agent/prompts/daily.md
-.pi/agent/skills/.pi/
+.config/opencode/skills/jira/
+.config/opencode/commands/daily.md
+.config/opencode/rules/private/
 .config/jj/repos/
 .config/jj/workspaces/

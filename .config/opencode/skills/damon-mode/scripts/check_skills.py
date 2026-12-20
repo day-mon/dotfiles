@@ -28,7 +28,6 @@ class SkillLint:
         {"codebase-design", "coding-standards", "correct", "reflect", "unslop", "benchmark-checklist", "damon-mode"}
     )
     EXTRA_ROOTS: ClassVar = (
-        Path.home() / ".pi" / "agent" / "skills",
         Path.home() / ".important" / "dotfiles" / "skills-scoped" / "fastapi",
     )
     HUB: ClassVar = "damon-mode"

@@ -24,8 +24,6 @@ app = App(
 )
 console = Console()
 error_console = Console(stderr=True)
-CLAUDE_SYMLINK_DIRS = frozenset({"skills", "rules"})
-
 CONFIG_PATH = trio.Path(__file__).parent / trio.Path("setup.json")
 
 
@@ -37,8 +35,6 @@ class Paths:
     home_config: trio.Path
     zshrc: trio.Path
     zshenv: trio.Path
-    pi_agent: trio.Path
-    agents: trio.Path
 
 
 async def get_paths() -> Paths:
@@ -54,8 +50,6 @@ async def get_paths() -> Paths:
         home_config=home / ".config",
         zshrc=home / ".zshrc",
         zshenv=home / ".zshenv",
-        pi_agent=home / ".pi" / "agent",
-        agents=home / ".agents",
     )
 
 
@@ -160,9 +154,6 @@ async def dotfiles_setup(paths: Paths):
     if not await paths.home_config.exists():
         await paths.home_config.mkdir(parents=True, exist_ok=True)
 
-    await copy_claude_files(paths)
-    await pi_setup(paths)
-
     async with trio.open_nursery() as nursery:
         nursery.start_soon(symlink, zsh_dir / ".zshrc", paths.zshrc)
         nursery.start_soon(symlink, zsh_dir / ".zshenv", paths.zshenv)
@@ -175,106 +166,6 @@ async def dotfiles_setup(paths: Paths):
                     entry,
                     paths.home_config / entry.name,
                 )
-
-
-async def copy_claude_files(paths: Paths) -> None:
-    """Copy .claude/ contents from dotfiles to ~/.claude/.
-
-    Entries named in ``CLAUDE_SYMLINK_DIRS`` are symlinked rather than copied.
-    """
-    src_claude = paths.dotfiles / ".claude"
-    dst_claude = paths.home / ".claude"
-
-    if not await src_claude.exists():
-        return
-
-    if not await dst_claude.exists():
-        await dst_claude.mkdir(parents=True, exist_ok=True)
-
-    for entry in await src_claude.iterdir():
-        dst_entry = dst_claude / entry.name
-
-        if entry.name in CLAUDE_SYMLINK_DIRS:
-            if await dst_entry.is_symlink():
-                await dst_entry.unlink()
-            elif await dst_entry.exists():
-                await trio.to_thread.run_sync(shutil.rmtree, dst_entry)
-            await dst_entry.symlink_to(target=entry, target_is_directory=True)
-            console.print(f"🔗 linked {entry.name}/ → ~/.claude/", style="green")
-            continue
-
-        if await entry.is_dir():
-            if await dst_entry.exists():
-                await trio.to_thread.run_sync(shutil.rmtree, dst_entry)
-            await trio.to_thread.run_sync(shutil.copytree, entry, dst_entry)
-            console.print(f"📁 copied {entry.name}/ → ~/.claude/", style="green")
-        elif await entry.is_file():
-            await trio.to_thread.run_sync(shutil.copy2, entry, dst_entry)
-            console.print(f"📄 copied {entry.name} → ~/.claude/", style="green")
-
-
-async def pi_setup(paths: Paths) -> None:
-    """Wire the pi coding agent to the dotfiles single source of truth.
-
-    pi reuses the same instruction/skill files as Claude via symlinks,
-    so nothing is duplicated:
-      ~/.pi/agent/AGENTS.md         -> .claude/CLAUDE.md
-      ~/.agents/skills             -> .claude/skills        (pi auto-loads this)
-
-    Portable config under .pi/agent/ (prompts, scripts, skills, themes)
-    is symlinked from the repo. Machine-local gitignored files (settings.json,
-    models.json, mcp.json, configs/) are symlinked only when present in the
-    repo; on a fresh clone settings.json is seeded from settings.json.example.
-    """
-    claude = paths.dotfiles / ".claude"
-    pi_src = paths.dotfiles / ".pi"
-    if not await claude.exists():
-        return
-
-    await paths.pi_agent.mkdir(parents=True, exist_ok=True)
-    await paths.agents.mkdir(parents=True, exist_ok=True)
-
-    async def relink(src: trio.Path, dst: trio.Path) -> None:
-        if await dst.is_symlink():
-            await dst.unlink()
-        elif await dst.exists():
-            if await dst.is_dir():
-                await trio.to_thread.run_sync(shutil.rmtree, dst)
-            else:
-                await dst.unlink()
-        await dst.symlink_to(target=src, target_is_directory=await src.is_dir())
-        console.print(f"\U0001f517 linked {dst} \u2192 {src}", style="green")
-
-    await relink(claude / "CLAUDE.md", paths.pi_agent / "AGENTS.md")
-    await relink(claude / "skills", paths.agents / "skills")
-
-    # Portable pi config — always symlinked from the repo (tracked).
-    pi_agent_src = pi_src / "agent"
-    for name in ("extensions", "learnings", "prompts", "scripts", "skills", "themes"):
-        src = pi_agent_src / name
-        if await src.exists():
-            await relink(src, paths.pi_agent / name)
-
-    # Machine-local config — symlinked only when already in the repo
-    # (gitignored, e.g. on this machine). Absent on a fresh clone.
-    for name in ("settings.json", "models.json", "mcp.json", "configs"):
-        src = pi_agent_src / name
-        if await src.exists():
-            await relink(src, paths.pi_agent / name)
-
-    # Seed settings.json from the example on a fresh clone (the real one is
-    # gitignored and machine-local, so it is not in the repo).
-    settings = paths.pi_agent / "settings.json"
-    if not await settings.exists():
-        example = pi_agent_src / "settings.json.example"
-        if await example.exists():
-            if await settings.is_symlink():
-                await settings.unlink()  # stale broken symlink
-            await trio.to_thread.run_sync(shutil.copy2, example, settings)
-            console.print(
-                f"\U0001f4c4 seeded {settings} from settings.json.example",
-                style="green",
-            )
 
 
 async def brew_bundle(paths: Paths):

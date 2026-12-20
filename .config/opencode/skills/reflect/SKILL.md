@@ -12,7 +12,7 @@ Skip when the conversation is trivial, or when every skill it used was followed 
 
 ## 1. Locate the transcript
 
-Use the current session's transcript file when the harness stores one (Claude Code: newest `~/.claude/projects/<project>/*.jsonl`; pi: the current session file). Confirm it by matching the opening user prompt. Never read transcripts from other projects. If none matches, write a tight digest of the session instead.
+Use the current session's transcript file when the harness stores one. Confirm it by matching the opening user prompt. Never read transcripts from other projects. If none matches, write a tight digest of the session instead.
 
 ## 2. Run three reviewers
 
