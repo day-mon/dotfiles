@@ -9,6 +9,11 @@ import {
   type Totals,
 } from "./usage"
 
+export interface Viewport {
+  width: number
+  close?: () => void
+}
+
 interface Filters extends Selection {
   period: Period
   expanded: string | null
@@ -74,16 +79,16 @@ export class Dashboard {
     this.changed.Fire()
   }
 
-  render(snapshot: Snapshot, width: number): UiNode {
+  render(snapshot: Snapshot, viewport: Viewport): UiNode {
     return ui.col({ w: "full", h: "full", scrollY: true }, [
-      ui.col({ w: "full", pad: width < 400 ? 12 : 20, gap: 18 }, [
-        this.header(width),
+      ui.col({ w: "full", pad: viewport.width < 400 ? 12 : 20, gap: 18 }, [
+        this.header(viewport),
         ...this.content(snapshot),
       ]),
     ])
   }
 
-  private header(width: number): UiNode {
+  private header({ width, close }: Viewport): UiNode {
     return ui.row({ w: "full", align: "center", gap: 6 }, [
       ui.col({ grow: 1, gap: 3 }, [
         ui.text("Usage", {
@@ -113,6 +118,12 @@ export class Dashboard {
         help: `Updated ${this.i18n.Date(this.now, "time")}. Refresh usage`,
         onPress: () => this.refresh(),
       }),
+      close &&
+        ui.iconButton({
+          icon: "close",
+          label: "Close My Usage",
+          onPress: close,
+        }),
     ])
   }
 
