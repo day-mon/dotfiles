@@ -2,6 +2,12 @@
   "$schema": "https://opencode.ai/config.json",
   "permissions": [
     { "action": "skill", "resource": "canvas-*", "effect": "deny" },
+    { "action": "*send_message*", "resource": "*", "effect": "deny" },
+    { "action": "*schedule_message*", "resource": "*", "effect": "deny" },
+    { "action": "*send_dm*", "resource": "*", "effect": "deny" },
+    { "action": "*send_email*", "resource": "*", "effect": "deny" },
+    { "action": "*send_mail*", "resource": "*", "effect": "deny" },
+    { "action": "*post_message*", "resource": "*", "effect": "deny" },
   ],
   "agent": {
     "general": {
@@ -14,7 +20,12 @@
     },
   },
   "agents": {
-    "plan": { "disabled": true },
+    "plan": {
+      "disabled": true
+    },
+    "title": {
+      "model": "wandb/deepseek-ai/DeepSeek-V4.1-Flash-1214#max"
+    },
   },
   "lsp": {
     "pyright": {
@@ -195,10 +206,6 @@
         "glm-5-3": { "limit": { "context": 1048576, "output": 262000 } },
         "minimax-m3": { "limit": { "context": 262144, "output": 262144 } },
         "reflection-beam-1.0": { "limit": { "context": 1048576, "output": 262144 } },
-        "deepseek-v4-pro": { "limit": { "context": 1048576, "output": 262000 } },
-        "deepseek-v4-flash": { "limit": { "context": 262144, "output": 262144 } },
-        "deepseek-v4.1-flash": { "limit": { "context": 1048576, "output": 262000 } },
-        "deepseek-v4.1-flash-1017": { "limit": { "context": 1048576, "output": 262000 } },
         "deepseek-v4.1-flash-1214": { "limit": { "context": 1048576, "output": 262000 } },
         "qwen-3-8-27b": { "limit": { "context": 262144, "output": 262144 } },
         "nemotron-3.5-super-vl-120b-a12b": { "limit": { "context": 1048576, "output": 262144 } },
@@ -280,6 +287,15 @@
     },
   },
   "providers": {
+    "wandb": {
+      "models": {
+        "deepseek-ai/DeepSeek-V3.1": { "disabled": true },
+        "deepseek-ai/DeepSeek-V4-Flash-0731": { "disabled": true },
+        "deepseek-ai/DeepSeek-V4-Pro-0813": { "disabled": true },
+        "deepseek-ai/DeepSeek-V4.1-Flash": { "disabled": true },
+        "deepseek-ai/DeepSeek-V4.1-Flash-1017": { "disabled": true },
+      },
+    },
     "opencode": {
       "models": {
         "big-pickle": { "disabled": true },
@@ -298,4 +314,5 @@
   "experimental": {
     "mcp_apps": true
   },
+  "plugins": [],
 }

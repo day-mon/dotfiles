@@ -6,6 +6,16 @@ Use `uv` for ad hoc Python scripts and dependency-backed one-offs. Prefer
 `uv run --with <package> python ...` (or a PEP 723 script run with `uv run`) instead of
 invoking `python3` or `pip` directly.
 
+## Search and file discovery
+
+Read source files with the `read` tool before editing them so `context-triggers` loads the relevant guidance. Use shell commands for searches, not as a substitute for `read`.
+
+Never use bare `grep`, `egrep`, `fgrep`, or `find` in shell commands; an OpenCode hook blocks them.
+
+- Search contents with `rg` (ripgrep) or the built-in `grep` tool. `rg` is recursive by default and respects `.gitignore`: `rg -n "pattern" path`, `rg -g '*.ts' "pattern"`. Never pass `-r` or `-L` to `rg` (they mean `--replace` and `--follow`). Use `rg --hidden` or `rg -uu` for hidden/ignored files.
+- Find files with `fd` or the built-in `glob` tool: `fd -t f`, `fd -e ts`, `fd -g '*.json' path`. Add `-H -I` to include hidden and ignored files.
+- `git grep` is fine. If GNU behavior is truly required, call `/usr/bin/grep` or `/usr/bin/find` directly.
+
 ## Writing prose
 
 When writing prose (messages, docs, emails, posts), use the **`writing` skill** — it picks a

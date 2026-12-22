@@ -1,3 +1,4 @@
 package*.json
+!plugins/grep-find-guard/package.json
 node_modules
 bun.lock
