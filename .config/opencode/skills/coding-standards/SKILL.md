@@ -32,9 +32,23 @@ Constants become read-only class vars. Helpers become private or static methods.
 
 ## Validate in the schema
 
-Push validation into pydantic, zod, or t3-env. No hand-written `if not x: raise ValueError`, no `typeof` chains, no regex guards on data a schema can type. Use literal types for fixed sets.
+Push validation into pydantic, zod, or t3-env. No hand-written `if not x: raise ValueError` or `typeof` chains. Use literal types for fixed sets.
 
 Structured model output validates shape only. Invariants that depend on run state (cited sources came from this run, referenced IDs exist in the snapshot) belong in a validation method on the contract type.
+
+## Before using regex
+
+Before adding, expanding, or approving a regular expression, ask these questions in order:
+
+1. Does this check belong here? If an API already validates the value, handle its error instead of guessing its rules.
+2. Does the fact already exist? Use typed fields, stable IDs, metadata, or structured errors. In tests, check fields directly.
+3. Can we request structured input or change the producer? Pass options to a builder instead of editing rendered text.
+4. Does a schema, SDK, or standard library handle this format? For words, check language-aware segmentation before writing a tokenizer.
+5. Is the requirement a literal or a fixed set? Use equality or set membership.
+
+Use regex only when the text pattern itself is the requirement. Don't replace it with an equally fragile string check. Never infer identity, authorization, intent, or business state from incidental wording.
+
+For a nontrivial pattern, explain in the review or change summary why the simpler alternative fails. Test a match and a plausible near miss. If the pattern fails, reconsider the input before expanding it.
 
 ## Privacy and identity boundaries
 
