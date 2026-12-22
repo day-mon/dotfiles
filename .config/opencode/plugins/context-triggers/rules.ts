@@ -22,6 +22,11 @@ type Source = "global" | "project"
 
 export class ContextRules {
   private static readonly READ = Schema.Struct({ path: Schema.NonEmptyString })
+  private static readonly PATCH = Schema.Struct({
+    files: Schema.Array(
+      Schema.Struct({ file: Schema.NonEmptyString, status: Schema.String }),
+    ),
+  })
   private static readonly HEADER = Schema.Struct({
     paths: Schema.NonEmptyArray(
       Schema.NonEmptyString.check(
@@ -164,6 +169,19 @@ export class ContextRules {
       if (rule.instruction) instructions.add(rule.instruction)
     }
     return [...instructions]
+  }
+
+  forPatch(metadata: unknown): Effect.Effect<Instruction[]> {
+    const patch = Schema.decodeUnknownOption(ContextRules.PATCH)(metadata)
+    if (Option.isNone(patch)) return Effect.succeed([])
+    const paths = new Set(
+      patch.value.files
+        .filter(({ status }) => status !== "deleted")
+        .map(({ file }) => file),
+    )
+    return Effect.forEach(paths, (path) => this.forRead({ path })).pipe(
+      Effect.map((groups) => [...new Set(groups.flat())]),
+    )
   }
 
   forRead(input: unknown): Effect.Effect<Instruction[]> {

@@ -15,11 +15,13 @@ When changing the API, check the endpoint against the OpenAPI document.
 ```
 
 Quote glob patterns. Each path is relative to the checkout root. Any matching
-path activates the rule. Only successful `read` calls on files inside the
-checkout count. Directory listings, searches, shell commands and edits don't.
+path activates the rule. Successful `read` and `patch` calls count for files
+inside the checkout. Patches use the changed files reported by OpenCode.
+Deleted files, directory listings, searches and shell commands don't count.
 
-The plugin adds each matching rule to the session once, starting with the
-next model request. Reading a second matching file doesn't add another copy.
+Use `read` before editing when you need guidance for the first edit.
+Patch triggers apply from the next model request, not to the edit itself.
+The plugin adds each matching rule once, even when a patch touches several files.
 After changing rules, run `/reload` and read a matching file again. Start a
 new session to discard previously attached instructions.
 

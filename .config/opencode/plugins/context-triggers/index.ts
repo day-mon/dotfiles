@@ -17,10 +17,12 @@ export default Plugin.define({
       })
       const entries = ctx.session.instructions.entry
       yield* ctx.tool.hook("execute.after", (event) => {
-        if (event.tool !== "read" || event.status !== "completed")
-          return Effect.void
+        if (event.status !== "completed") return Effect.void
+        if (event.tool !== "read" && event.tool !== "patch") return Effect.void
         return Effect.gen(function* () {
-          const matches = yield* rules.forRead(event.input)
+          const matches = yield* event.tool === "read"
+            ? rules.forRead(event.input)
+            : rules.forPatch(event.result.metadata)
           if (!matches.length) return
           const { sessionID } = event
           const current = yield* entries.list({ sessionID })

@@ -6,6 +6,38 @@ import { expect } from "vitest"
 import { ContextRules } from "#rules"
 import { test } from "./fixtures"
 
+test("a multi-file patch loads shared guidance once and skips deletions and outside files", async ({
+  workspace,
+}) => {
+  await Bun.write(
+    join(workspace.globalRules, "source.md"),
+    '---\npaths: ["**/*.{ts,tsx}"]\n---\nSource',
+  )
+  await Bun.write(
+    join(workspace.globalRules, "other.md"),
+    '---\npaths: ["**/*.py"]\n---\nPython',
+  )
+  await Bun.write(join(workspace.directory, "new.ts"), "export {}")
+  await Bun.write(join(workspace.directory, "old.py"), "")
+  const outside = join(workspace.project, "..", "outside.py")
+  await Bun.write(outside, "")
+  const rules = await Effect.runPromise(ContextRules.load(workspace))
+  const matches = await Effect.runPromise(
+    rules.forPatch({
+      files: [
+        { file: workspace.target, status: "modified" },
+        { file: "new.ts", status: "added" },
+        { file: "old.py", status: "deleted" },
+        { file: outside, status: "modified" },
+      ],
+    }),
+  )
+  expect(matches.map(({ value }) => value)).toStrictEqual(["Source"])
+  await expect(
+    Effect.runPromise(rules.forPatch(undefined)),
+  ).resolves.toStrictEqual([])
+})
+
 test("matches from the checkout root and returns each rule body once", async ({
   workspace,
 }) => {
