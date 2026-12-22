@@ -25,6 +25,20 @@ The plugin adds each matching rule once, even when a patch touches several files
 After changing rules, run `/reload` and read a matching file again. Start a
 new session to discard previously attached instructions.
 
+## Choose a trigger
+
+Use `paths` for a preference that applies before the agent writes any code.
+For example, [property-access.md](../../rules/property-access.md) loads with
+the first TypeScript or Python source file, even if the file is empty. Both
+languages share one instruction: name the result before reading a property
+like `tickets.length`. Method chains such as `input.trim().toLowerCase()`
+are fine.
+
+Use a package or import condition for library guidance. Use `when.syntax`
+when the code itself makes a reminder relevant. A reminder appears once
+per session. Use the project's linter or type checker when you need to
+report every occurrence.
+
 ## Reuse a skill reference
 
 List Markdown sources in `include` instead of copying the guidance. You can
@@ -100,16 +114,11 @@ the parser even if the path glob matches several languages.
 
 ### Check where a pattern appears
 
-[`property-access.md`](../../rules/property-access.md) suggests naming a
-function or constructor result before reading a property in TypeScript and
-Python. It matches `getTickets().length` and `User(data).name`, but allows
-`tickets.length` and `items.filter(active).map(label)`.
-
-Two optional ast-grep conditions distinguish a property from a method call:
+Two optional conditions pass directly to ast-grep:
 
 - `has` checks a direct child in the specified `field` against `any` of
-  the listed `kind` or `pattern` alternatives. The rule checks the `object`
-  itself, without following a named variable back to its assignment.
+  the listed `kind` or `pattern` alternatives. For example, `field: object`
+  checks the receiver itself without following a variable to its assignment.
 - `not.inside` excludes a match in a specific parent `kind` and `field`.
   Excluding a call's `function` field allows `user().validate()` without
   hiding a property passed as an argument, such as `print(user().name)`.

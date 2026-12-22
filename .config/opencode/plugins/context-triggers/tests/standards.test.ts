@@ -1,5 +1,6 @@
 import { join } from "node:path"
 import * as Bun from "bun"
+import { Effect } from "effect"
 import { expect } from "vitest"
 import { test } from "./fixtures"
 
@@ -25,7 +26,8 @@ test.for([
   "the shipped rules compose the right guides for $path",
   async ({ path, expected }, { standards }) => {
     const matches = await standards(path, "")
-    expect(matches.map(({ value }) => value.split("\n")[0])).toStrictEqual([
+    const guides = matches.filter(({ value }) => value.startsWith("# "))
+    expect(guides.map(({ value }) => value.split("\n")[0])).toStrictEqual([
       "# Coding standards",
       ...expected.map((heading) => `# ${heading}`),
     ])
@@ -36,7 +38,50 @@ test("a plain README does not activate source rules", async ({ standards }) => {
   await expect(standards("README.md", "Hello")).resolves.toStrictEqual([])
 })
 
-test("package guidance composes with a short reminder for useForm().formState", async ({
+test.for(["tickets.ts", "app.tsx", "worker.mts", "lib.cts", "tickets.py"])(
+  "loads the naming preference on the first read of an empty $0 file",
+  async (path, { standards }) => {
+    const matches = await standards(path, "")
+    const reminders = matches.filter(({ value }) => !value.startsWith("# "))
+    expect(reminders.map(({ value }) => value)).toStrictEqual([
+      "Assign function and constructor results to a descriptively named variable before accessing their properties. Method chaining is fine.",
+    ])
+  },
+)
+
+test.for(["page.js", "page.jsx", "main.rs", "package.json", "pyproject.toml"])(
+  "keeps the naming preference out of %s",
+  async (path, { standards }) => {
+    const matches = await standards(path, "")
+    expect(
+      matches.filter(({ value }) => !value.startsWith("# ")),
+    ).toStrictEqual([])
+  },
+)
+
+test("the first TypeScript read covers later Python edits without suppressing the regex reminder", async ({
+  workspace,
+  standards,
+  shippedRules,
+}) => {
+  const first = await standards("tickets.ts", "input.trim().toLowerCase()")
+  const active = new Map(first.map(({ key, value }) => [key, value]))
+  const file = join(workspace.directory, "example.py")
+  await Bun.write(
+    file,
+    "import re, json\nprint(User().name)\nre.search(p, json.dumps(data))",
+  )
+  const pending = shippedRules.pending(active)
+  const added = await Effect.runPromise(
+    pending.forPatch({ files: [{ file, status: "added" }] }),
+  )
+  expect(added.map(({ value }) => value)).toStrictEqual([
+    expect.stringContaining("# Python"),
+    expect.stringContaining("Does this require regex?"),
+  ])
+})
+
+test("package guidance composes with the language preferences", async ({
   workspace,
   standards,
 }) => {

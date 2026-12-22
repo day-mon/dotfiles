@@ -41,21 +41,33 @@ const withReminder = withWorkspace.extend("reminder", async ({ workspace }) => {
   return Effect.runPromise(ContextRules.load(workspace))
 })
 
-export const test = withReminder.extend("standards", async ({ workspace }) => {
-  const config = join(import.meta.dirname, "../../..")
-  for (const pattern of ["rules/**/*.md", "skills/coding-standards/**/*.md"]) {
-    for await (const name of new Bun.Glob(pattern).scan({ cwd: config })) {
-      if (name.startsWith("rules/private/")) continue
-      await Bun.write(
-        join(workspace.globalRules, "..", name),
-        Bun.file(join(config, name)),
-      )
+const withStandards = withReminder.extend(
+  "shippedRules",
+  async ({ workspace }) => {
+    const config = join(import.meta.dirname, "../../..")
+    for (const pattern of [
+      "rules/**/*.md",
+      "skills/coding-standards/**/*.md",
+    ]) {
+      for await (const name of new Bun.Glob(pattern).scan({ cwd: config })) {
+        if (name.startsWith("rules/private/")) continue
+        await Bun.write(
+          join(workspace.globalRules, "..", name),
+          Bun.file(join(config, name)),
+        )
+      }
     }
-  }
-  const rules = await Effect.runPromise(ContextRules.load(workspace))
-  return async (path: string, source: string) => {
-    const target = join(workspace.project, path)
-    await Bun.write(target, source)
-    return Effect.runPromise(rules.forRead({ path: target }))
-  }
-})
+    return Effect.runPromise(ContextRules.load(workspace))
+  },
+)
+
+export const test = withStandards.extend(
+  "standards",
+  ({ workspace, shippedRules }) => {
+    return async (path: string, source: string) => {
+      const target = join(workspace.project, path)
+      await Bun.write(target, source)
+      return Effect.runPromise(shippedRules.forRead({ path: target }))
+    }
+  },
+)

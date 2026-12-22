@@ -225,50 +225,34 @@ test.for([
   },
 )
 
-test.for([
-  { file: "tickets.ts", source: "return getTickets(tickets, filters).length" },
-  { file: "user.tsx", source: "const view = <div>{new User(data).name}</div>" },
-  { file: "api.mts", source: "const status = (await getResponse()).status" },
-  { file: "api.ts", source: "await getResponse().status" },
-  { file: "items.cts", source: "items.filter(isActive).length" },
-  { file: "read.ts", source: "report(read<Result>()?.status)" },
-  { file: "user.py", source: "print(User(data).name)" },
-  {
-    file: "api.py",
-    source: "async def read():\n    return (await fetch()).status",
-  },
-  { file: "items.py", source: "items.filter(active).first().name" },
-])(
-  "suggests naming the result in $file: $source",
-  async ({ file, source }, { standards }) => {
-    const matches = await standards(file, source)
-    const reminders = matches.filter(({ value }) => !value.startsWith("# "))
-    expect(reminders.map(({ value }) => value)).toStrictEqual([
-      "Assign function and constructor results to a descriptively named variable before accessing their properties. Method chaining is fine.",
-    ])
-  },
-)
-
-test.for([
-  { file: "user.ts", source: "const user = new User(data); user.name" },
-  { file: "text.ts", source: "input.trim().toLowerCase()" },
-  { file: "items.tsx", source: "items.filter(isActive).map(toLabel)" },
-  { file: "check.ts", source: "new User(data).validate()" },
-  { file: "map.ts", source: "getItems()?.map<string>(toLabel)" },
-  { file: "example.ts", source: `// getTickets().length\n"read().status"` },
-  { file: "user.py", source: "user = User(data)\nprint(user.name)" },
-  { file: "text.py", source: "text.strip().lower()" },
-  { file: "check.py", source: "User(data).validate()" },
-  { file: "example.py", source: `# User().name\nsample = "read().status"` },
-])(
-  "allows named results, calls and examples in $file: $source",
-  async ({ file, source }, { standards }) => {
-    const matches = await standards(file, source)
-    expect(
-      matches.filter(({ value }) => !value.startsWith("# ")),
-    ).toStrictEqual([])
-  },
-)
+test("custom rules can constrain a child and exclude a parent with ast-grep", async ({
+  workspace,
+}) => {
+  await Bun.write(
+    join(workspace.globalRules, "status.md"),
+    `---
+paths: ["**/*.tsx"]
+when:
+  syntax:
+    - language: typescript
+      patterns: ['$OBJECT.status']
+      has: { field: object, any: [{ pattern: 'fetchOrder($$$)' }] }
+      not: { inside: { kind: call_expression, field: function } }
+---
+Check the order status.`,
+  )
+  const rules = await Effect.runPromise(ContextRules.load(workspace))
+  const input = { path: workspace.target }
+  await Bun.write(input.path, "fetchOrder(id).status(); other().status")
+  await expect(Effect.runPromise(rules.forRead(input))).resolves.toStrictEqual(
+    [],
+  )
+  await Bun.write(input.path, "show(fetchOrder(id).status)")
+  const matches = await Effect.runPromise(rules.forRead(input))
+  expect(matches.map(({ value }) => value)).toStrictEqual([
+    "Check the order status.",
+  ])
+})
 
 test("the shipped reminder covers multiple signals only once", async ({
   standards,
@@ -497,12 +481,12 @@ test.for([
   "if ok:\n    payload = json.dumps(data)\nre.search(p, payload)",
   "re.search(p, json.dumps(data))\nbroken =",
   "re.search(p, json.dumps(data))\ndef broken(: pass",
-])("ignores Python near misses: %s", async (body, { standards }) => {
-  const matches = await standards("src/check.py", `import re, json\n${body}`)
-  expect(matches.map(({ value }) => value.split("\n")[0])).toStrictEqual([
-    "# Coding standards",
-    "# Python",
-  ])
+])("ignores Python near misses: %s", async (body, { workspace, reminder }) => {
+  const path = join(workspace.directory, "check.py")
+  await Bun.write(path, `import re, json\n${body}`)
+  await expect(
+    Effect.runPromise(reminder.forRead({ path })),
+  ).resolves.toStrictEqual([])
 })
 
 test("Python and JavaScript share the shipped reminder across a patch and later reads", async ({
@@ -575,6 +559,7 @@ test.for([
     expect(matches.map(({ value }) => value.split("\n")[0])).toStrictEqual([
       "# Coding standards",
       "# Python",
+      expect.stringContaining("Assign function and constructor results"),
     ])
   },
 )
