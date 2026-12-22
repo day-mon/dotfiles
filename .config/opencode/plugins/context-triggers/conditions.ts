@@ -43,7 +43,7 @@ export class FileConditions {
     return Effect.all([
       Effect.cached(this.scanImports(target)),
       Effect.cached(this.nearestPackage(project, target)),
-      Effect.cached(SyntaxMatcher.scan(file)),
+      Effect.cached(new SyntaxMatcher(file).scan()),
     ]).pipe(
       Effect.map(
         ([imports, manifest, syntax]) =>
@@ -72,7 +72,7 @@ export class FileConditions {
     }
     if ("syntax" in when)
       return Effect.map(this.syntax, (found) =>
-        when.syntax.some((name) => found.has(name)),
+        when.syntax.some((rule) => found.has(rule)),
       )
     if ("imports" in when)
       return Effect.map(this.imports, (paths) => paths.has(when.imports))

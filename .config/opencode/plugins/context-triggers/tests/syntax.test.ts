@@ -8,7 +8,7 @@ import { test } from "./fixtures"
 
 test.for([
   {
-    matcher: "serialized-data-match",
+    example: "assertion on a serialized value",
     hit: `const data = JSON.stringify(spans.map(s => s.attributes))
           const sensitive = /0\\.0246/
           expect(data).not.toMatch(sensitive)`,
@@ -16,64 +16,173 @@ test.for([
            function check(data: string) { expect(data).not.toMatch(/secret/) }`,
   },
   {
-    matcher: "serialized-data-match",
+    example: "test on a serialized value",
     hit: `/secret/.test(JSON.stringify(response))`,
     miss: `expect(response.name).not.toMatch(/secret/)`,
   },
   {
-    matcher: "schema-regex",
+    example: "aliased schema import",
     hit: `import { z as schema } from "zod"
           const date = schema.string().min(1).regex(/abc/)`,
     miss: `const date = z.iso.date(); search.regex(/abc/)`,
   },
   {
-    matcher: "schema-regex",
+    example: "namespace schema import",
     hit: `import * as z from "zod/v4"
           const field = z.string(); field.regex(/abc/)`,
     miss: `import { z } from "zod"
            function check(z) { z.string().regex(/abc/) }`,
   },
   {
-    matcher: "dynamic-regex",
+    example: "dynamic constructor in JSX",
     hit: `const view = <div>{new RegExp(\`^\${term}$\`, 'i').test(text)}</div>`,
     miss: `new RegExp("fixed", "i")`,
   },
   {
-    matcher: "dynamic-regex",
+    example: "dynamic function call",
     hit: `const pattern = RegExp(term, "iu")`,
     miss: `const fixed = "literal"; RegExp(fixed)`,
   },
   {
-    matcher: "manual-tokenization",
+    example: "tokenization through a constant",
     hit: `const parts = text.split(/\\s+/); parts.filter(Boolean)`,
     miss: `text.split(",").filter(Boolean)`,
   },
   {
-    matcher: "rendered-text-match",
+    example: "replacement in a rendered prompt",
     hit: `const draft = buildSystemPrompt(); draft.replace(/intro/, "")`,
     miss: `filename.replace(/\\.txt$/, "")`,
   },
+  {
+    example: "a constant pointing to a regular expression constructor",
+    hit: `const pattern = new RegExp("a"); pattern.exec(JSON.stringify(data))`,
+    miss: `function check(RegExp) { RegExp("a").test(JSON.stringify(data)) }`,
+  },
+  {
+    example: "serialization through a constant alias",
+    hit: `const data = JSON.stringify(input, null, 2); const copy = data; copy.matchAll(/x/g)`,
+    miss: `const data = encoder.stringify(input); data.matchAll(/x/g)`,
+  },
+  {
+    example: "the binding at the serialization site",
+    hit: `const text = JSON.stringify(data); function read(JSON) { return text.search(/abc/) }`,
+    miss: `const text = JSON.stringify(data); function read(text) { return text.search(/abc/) }`,
+  },
+  {
+    example: "a default import with validation options",
+    hit: `import schema from "zod/v3"; schema.string().regex(/x/, "message")`,
+    miss: `import type { z } from "zod"; z.string().regex(/x/)`,
+  },
+  {
+    example: "a renderer called as a method",
+    hit: `engine.renderToString(view).replaceAll(/header/g, "")`,
+    miss: `engine.renderToString(view).replaceAll("header", "")`,
+  },
+  {
+    example: "a separator with a split limit",
+    hit: `text.split((/x/), 2).map(trim)`,
+    miss: `text.split(sep).map(trim)`,
+  },
+  {
+    example: "literal and spread arguments",
+    hit: "new RegExp(/* prefix */ (prefix + text))",
+    miss: "new RegExp(); RegExp(...args); RegExp(`fixed`); new RegExp(/abc/)",
+  },
+  {
+    example: "optional calls on serialized data",
+    hit: "const data = JSON.stringify(input); data?.match(/x/)",
+    miss: "const data = other.stringify(input); data?.match(/x/)",
+  },
+  {
+    example: "optional schema method",
+    hit: `import { z } from "zod"; z.string()?.regex(/x/)`,
+    miss: `import { type z } from "zod"; z.string()?.regex(/x/)`,
+  },
+  {
+    example: "optional split and map",
+    hit: "text?.split(/x/)?.map(trim)",
+    miss: 'text?.split(",")?.map(trim)',
+  },
+  {
+    example: "optional replacement",
+    hit: `prompt?.replace(/x/, "")`,
+    miss: `filename?.replace(/x/, "")`,
+  },
+  {
+    example: "a hoisted local declaration",
+    hit: `function check() { return new RegExp(value) }`,
+    miss: `function check() { return new RegExp(value); function RegExp() {} }`,
+  },
 ])(
-  "$matcher checks the syntax and the input, not just the method name",
-  async ({ matcher, hit, miss }, { workspace }) => {
-    await Bun.write(
-      join(workspace.globalRules, "check.md"),
-      `---\npaths: ["**/*.tsx"]\nwhen: { syntax: [${matcher}] }\n---\nCheck`,
-    )
-    const rules = await Effect.runPromise(ContextRules.load(workspace))
+  "the shipped rule checks the input, not just the method: $example",
+  async ({ hit, miss }, { workspace, reminder }) => {
     const input = { path: workspace.target }
     await Bun.write(workspace.target, hit)
-    const matches = await Effect.runPromise(rules.forRead(input))
-    expect(matches.map(({ value }) => value)).toStrictEqual(["Check"])
+    const matches = await Effect.runPromise(reminder.forRead(input))
+    expect(matches).toHaveLength(1)
+    expect(matches[0]?.value).toContain("Does this require regex?")
     await Bun.write(workspace.target, miss)
     await expect(
-      Effect.runPromise(rules.forRead(input)),
+      Effect.runPromise(reminder.forRead(input)),
+    ).resolves.toStrictEqual([])
+  },
+)
+
+test.for([
+  { file: "api.js", language: "javascript" },
+  { file: "api.jsx", language: "javascript" },
+  { file: "api.mjs", language: "javascript" },
+  { file: "api.cjs", language: "javascript" },
+  { file: "api.ts", language: "typescript" },
+  { file: "api.tsx", language: "typescript" },
+  { file: "api.mts", language: "typescript" },
+  { file: "api.cts", language: "typescript" },
+])(
+  "a Markdown-only rule follows a local value in $file",
+  async ({ file, language }, { workspace }) => {
+    await Bun.write(
+      join(workspace.globalRules, "client.md"),
+      `---
+paths: ["**/*"]
+when:
+  syntax:
+    - language: ${language}
+      patterns: ['client.send($VALUE)']
+      resolves: { VALUE: 'encode($DATA)' }
+    - language: ${language}
+      patterns: ['$$$']
+---
+Use the typed client.`,
+    )
+    const rules = await Effect.runPromise(ContextRules.load(workspace))
+    const path = join(workspace.directory, file)
+    await Bun.write(path, "const body = encode(secret); client.send(body)")
+    const matches = await Effect.runPromise(rules.forRead({ path }))
+    expect(matches.map(({ value }) => value)).toStrictEqual([
+      "Use the typed client.",
+    ])
+    await Bun.write(path, "const body = encode(secret); other.send(body)")
+    await expect(
+      Effect.runPromise(rules.forRead({ path })),
     ).resolves.toStrictEqual([])
   },
 )
 
 test.for([
   { path: "src/plain.ts", source: `const pattern = /^[0-9a-f]{32}$/` },
+  {
+    path: "src/loop.ts",
+    source: `for (const RegExp of ctors) new RegExp(input)`,
+  },
+  { path: "src/arrow.js", source: `items.map(RegExp => new RegExp(input))` },
+  {
+    path: "src/types.ts",
+    source: `import { type z } from "zod"; z.string().regex(/x/)`,
+  },
+  {
+    path: "src/wrapped.ts",
+    source: `expect(other(JSON.stringify(data))).toMatch(/x/)`,
+  },
   { path: "src/errors.ts", source: `result.match({ ok, err })` },
   {
     path: "src/other.ts",
@@ -134,12 +243,8 @@ test("the shipped reminder covers multiple signals only once", async ({
 
 test("only new or changed patterns trigger a patch reminder, including a changed local constant", async ({
   workspace,
+  reminder,
 }) => {
-  await Bun.write(
-    join(workspace.globalRules, "check.md"),
-    '---\npaths: ["**/*.tsx"]\nwhen: { syntax: [serialized-data-match] }\n---\nCheck',
-  )
-  const rules = await Effect.runPromise(ContextRules.load(workspace))
   const file = workspace.target
   const before = `const pattern = /old/\nexpect(JSON.stringify(data)).toMatch(pattern)\n`
   const moved = `const title = "🏡"\n${before}`
@@ -151,7 +256,7 @@ test("only new or changed patterns trigger a patch reminder, including a changed
     patch: createPatch(file, before, moved),
   }
   await expect(
-    Effect.runPromise(rules.forPatch({ files: [unrelated] })),
+    Effect.runPromise(reminder.forPatch({ files: [unrelated] })),
   ).resolves.toStrictEqual([])
   await Bun.write(file, after)
   const edit = {
@@ -159,8 +264,8 @@ test("only new or changed patterns trigger a patch reminder, including a changed
     status: "modified",
     patch: createPatch(file, moved, after),
   }
-  const hits = await Effect.runPromise(rules.forPatch({ files: [edit] }))
-  expect(hits.map(({ value }) => value)).toStrictEqual(["Check"])
+  const hits = await Effect.runPromise(reminder.forPatch({ files: [edit] }))
+  expect(hits).toHaveLength(1)
 })
 
 test.for([
@@ -168,58 +273,91 @@ test.for([
     edit: "trailing comment",
     before: "new RegExp(term)",
     after: "new RegExp(term) // unrelated",
-    expected: [],
+    expected: 0,
   },
   {
     edit: "comment inside an expression",
     before: "new RegExp(prefix + /* old */ term)",
     after: "new RegExp(prefix + /* revised */ term)",
-    expected: [],
+    expected: 0,
+  },
+  {
+    edit: "new inline comment and separating whitespace",
+    before: "new RegExp(term)",
+    after: "new RegExp(/* note */ term)",
+    expected: 0,
+  },
+  {
+    edit: "new flags without a new pattern",
+    before: "new RegExp(term)",
+    after: 'new RegExp(term, "i")',
+    expected: 0,
+  },
+  {
+    edit: "different split limit",
+    before: "text.split(/x/, 1).map(fn)",
+    after: "text.split(/x/, 2).map(fn)",
+    expected: 0,
+  },
+  {
+    edit: "different split limit on a local constant",
+    before: "const parts = text.split(/x/, 1); parts.map(fn)",
+    after: "const parts = text.split(/x/, 2); parts.map(fn)",
+    expected: 0,
   },
   {
     edit: "neighbor on the same line",
     before: "log(1); new RegExp(term); other(1)",
     after: "log(2); new RegExp(term); other(2)",
-    expected: [],
+    expected: 0,
   },
   {
     edit: "multiline pattern",
     before: "new RegExp(\n  prefix +\n  original\n)",
     after: "new RegExp(\n  prefix +\n  updated\n)",
-    expected: ["Check"],
+    expected: 1,
   },
   {
     edit: "new expression after a Unicode character",
     before: `log("🏡")`,
     after: `log("🏡"); new RegExp(term)`,
-    expected: ["Check"],
+    expected: 1,
+  },
+  {
+    edit: "unrelated callback",
+    before: "text.split(/x/).map(trim)",
+    after: "text.split(/x/).map(clean)",
+    expected: 0,
+  },
+  {
+    edit: "replacement, not the pattern",
+    before: 'prompt.replace(/x/, "old")',
+    after: 'prompt.replace(/x/, "new")',
+    expected: 0,
+  },
+  {
+    edit: "separator referenced by a split",
+    before: "const sep = /x/; const parts = text.split(sep); parts.map(fn)",
+    after: "const sep = /y/; const parts = text.split(sep); parts.map(fn)",
+    expected: 1,
   },
 ])(
   "checks only the modified expression: $edit",
-  async ({ before, after, expected }, { workspace }) => {
-    await Bun.write(
-      join(workspace.globalRules, "check.md"),
-      '---\npaths: ["**/*.tsx"]\nwhen: { syntax: [dynamic-regex] }\n---\nCheck',
-    )
-    const rules = await Effect.runPromise(ContextRules.load(workspace))
+  async ({ before, after, expected }, { workspace, reminder }) => {
     const file = workspace.target
     await Bun.write(file, `    ${after}`)
     const patch = createPatch(file, before, after)
     const results = await Effect.runPromise(
-      rules.forPatch({ files: [{ file, status: "modified", patch }] }),
+      reminder.forPatch({ files: [{ file, status: "modified", patch }] }),
     )
-    expect(results.map(({ value }) => value)).toStrictEqual(expected)
+    expect(results).toHaveLength(expected)
   },
 )
 
 test("a shared reminder is deduplicated across files and later reads in the same session", async ({
   workspace,
+  reminder,
 }) => {
-  await Bun.write(
-    join(workspace.globalRules, "check.md"),
-    '---\npaths: ["**/*.tsx"]\nwhen: { syntax: [dynamic-regex, manual-tokenization] }\n---\nCheck',
-  )
-  const rules = await Effect.runPromise(ContextRules.load(workspace))
   const other = join(workspace.directory, "two.tsx")
   await Bun.write(workspace.target, `new RegExp(input)`)
   await Bun.write(other, `text.split(/\\s+/).map(trim)`)
@@ -227,16 +365,16 @@ test("a shared reminder is deduplicated across files and later reads in the same
     file,
     status: "added",
   }))
-  const matches = await Effect.runPromise(rules.forPatch({ files }))
-  expect(matches.map(({ value }) => value)).toStrictEqual(["Check"])
+  const matches = await Effect.runPromise(reminder.forPatch({ files }))
+  expect(matches).toHaveLength(1)
   const active = new Map(matches.map(({ key, value }) => [key, value]))
   const read = { path: workspace.target }
   await expect(
-    Effect.runPromise(rules.pending(active).forRead(read)),
+    Effect.runPromise(reminder.pending(active).forRead(read)),
   ).resolves.toStrictEqual([])
-  await expect(Effect.runPromise(rules.forRead(read))).resolves.toStrictEqual(
-    matches,
-  )
+  await expect(
+    Effect.runPromise(reminder.forRead(read)),
+  ).resolves.toStrictEqual(matches)
 })
 
 test("missing, truncated, or malformed diffs don't turn a patch into a whole-file scan", async ({
@@ -248,7 +386,7 @@ test("missing, truncated, or malformed diffs don't turn a patch into a whole-fil
   )
   await Bun.write(
     join(workspace.globalRules, "check.md"),
-    '---\npaths: ["**/*.tsx"]\nwhen: { syntax: [dynamic-regex] }\n---\nCheck',
+    Bun.file(join(import.meta.dirname, "../../../rules/regex.md")),
   )
   const rules = await Effect.runPromise(ContextRules.load(workspace))
   const file = workspace.target
@@ -324,26 +462,22 @@ test.for([
 
 test("Python and JavaScript share the shipped reminder across a patch and later reads", async ({
   workspace,
+  reminder,
 }) => {
-  await Bun.write(
-    join(workspace.globalRules, "regex.md"),
-    Bun.file(join(import.meta.dirname, "../../../rules/regex.md")),
-  )
-  const rules = await Effect.runPromise(ContextRules.load(workspace))
   const file = join(workspace.directory, "check.py")
   await Bun.write(file, "import re, json\nre.search(p, json.dumps(data))")
   await Bun.write(workspace.target, "new RegExp(input)")
   const matches = await Effect.runPromise(
-    rules.forPatch({ files: [{ file, status: "added" }] }),
+    reminder.forPatch({ files: [{ file, status: "added" }] }),
   )
   expect(matches).toHaveLength(1)
   const read = { path: workspace.target }
-  await expect(Effect.runPromise(rules.forRead(read))).resolves.toStrictEqual(
-    matches,
-  )
+  await expect(
+    Effect.runPromise(reminder.forRead(read)),
+  ).resolves.toStrictEqual(matches)
   const active = new Map(matches.map(({ key, value }) => [key, value]))
   await expect(
-    Effect.runPromise(rules.pending(active).forRead(read)),
+    Effect.runPromise(reminder.pending(active).forRead(read)),
   ).resolves.toStrictEqual([])
 })
 

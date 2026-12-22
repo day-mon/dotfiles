@@ -70,7 +70,7 @@ Use the `tanstack-query` skill for query and mutation changes in this file.
 | --- | --- |
 | `when: { imports: react-hook-form }` | Bun's import scanner finds that exact module in the file. Comments, plain strings and type-only imports don't count. |
 | `when: { dependency: better-result }` | The nearest `package.json` declares the package as a regular, dev, optional or peer dependency. |
-| `when.syntax` | At least one Python pattern or JavaScript/TypeScript check matches the file's syntax. |
+| `when.syntax` | At least one ast-grep pattern matches Python, JavaScript or TypeScript code and passes its capture checks. |
 | `when: shadcn` | `components.json` exists in that package, or at the checkout root if there's no package manifest. |
 | `when: next-cache-components` | The package declares Next.js 16.3+ and `next.config.js`, `.mjs` or `.ts` contains a literal `cacheComponents: true`. |
 
@@ -87,11 +87,18 @@ rules for that file share one parse per tool call. Only the Markdown body
 and its includes go into the session, never matched code or captures.
 The included `regex.md` uses one reminder for Python and JavaScript/TypeScript.
 
-### Python
+Each `syntax` entry needs a `language` and a list of `patterns`. Write
+[ast-grep patterns](https://ast-grep.github.io/guide/pattern-syntax.html)
+as code. `$VALUE` captures one syntax node. `$$$ARGS` captures a sequence.
+The plugin checks the pattern against code, so comments and strings that
+contain an example call don't count.
 
-Write [ast-grep patterns](https://ast-grep.github.io/guide/pattern-syntax.html)
-as Python code. `$PATTERN` and `$DATA` each match one syntax node. A comment
-or a string containing the example call doesn't match.
+Use `python` for `.py`, `javascript` for `.js`, `.jsx`, `.mjs` and `.cjs`,
+or `typescript` for `.ts`, `.tsx`, `.mts` and `.cts`. List both languages
+when a pattern applies to JavaScript and TypeScript. The extension selects
+the parser even if the path glob matches several languages.
+
+### Python
 
 ```markdown
 ---
@@ -129,16 +136,47 @@ The second pattern adds `re.findall` without a plugin change.
 
 ### JavaScript and TypeScript
 
-Oxc follows simple local `const` bindings in JS, JSX, TS and TSX. It doesn't
-resolve types. A regex literal alone doesn't trigger the reminder.
+This rule matches both `client.send(encode(data))` and
+`const body = encode(data); client.send(body)`. To cover another method,
+add a pattern such as `'client.upload($VALUE)'` and run `/reload`.
 
-| Check | Example |
+```markdown
+---
+paths: ["**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"]
+when:
+  syntax:
+    - language: [javascript, typescript]
+      patterns: ['client.send($VALUE)']
+      resolves:
+        VALUE: 'encode($DATA)'
+---
+
+Use the typed client so it can encode the request.
+```
+
+`resolves` follows simple `const` bindings, including aliases. It respects
+local scopes but doesn't infer types or follow values into other files.
+Every capture listed must pass. Give one capture a list of alternatives
+to accept any of them. You can also nest `patterns` and `resolves` to
+check a capture inside a resolved value.
+
+| Check | Meaning |
 | --- | --- |
-| `serialized-data-match` | `expect(JSON.stringify(data)).not.toMatch(/secret/)` |
-| `schema-regex` | `z.string().regex(/abc/)` with `z` imported from Zod |
-| `dynamic-regex` | `new RegExp(userInput)` |
-| `manual-tokenization` | `text.split(/\s+/).filter(Boolean)` |
-| `rendered-text-match` | `buildSystemPrompt().replace(/header/, "")` |
+| `globals: [JSON]` | Require an unshadowed name where the pattern matches. Put this next to `patterns`, including inside a nested check. |
+| `PATTERN: { kind: regex }` | Require a tree-sitter node kind, here a regex literal. |
+| `INPUT: { literal: false }` | Exclude literals, including templates without substitutions. |
+| `SCHEMA: { from: [zod, zod/v4] }` | Require a receiver or method chain rooted in a value import from a listed module. Aliases count. |
+| `TEXT: { names: [prompt, render] }` | Match an identifier or the name of a called function or method. |
+
+Use `strictness: relaxed` for calls like `'client.send($DATA, $$$OPTIONS)'`
+when the extra arguments and their comma are optional. Relaxed matching
+ignores unnamed tokens, including operators. Omit it for exact operators.
+`ignoreEdits: [OPTIONS]` excludes changes confined to that capture.
+
+The old string names under `when.syntax` are no longer valid. For existing
+custom rules, copy the corresponding entry from `rules/regex.md`. That file
+defines all five checks and reuses the `&regex` alternatives via `*regex`.
+When copying a single entry, replace `*regex` with those alternatives.
 
 ### Reads and patches
 

@@ -1,7 +1,7 @@
-import * as Bun from "bun"
 import { mkdtemp, realpath, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import * as Bun from "bun"
 import { Effect } from "effect"
 import { test as base } from "vitest"
 import { ContextRules } from "#rules"
@@ -33,7 +33,15 @@ const withWorkspace = base.extend(
   },
 )
 
-export const test = withWorkspace.extend("standards", async ({ workspace }) => {
+const withReminder = withWorkspace.extend("reminder", async ({ workspace }) => {
+  await Bun.write(
+    join(workspace.globalRules, "regex.md"),
+    Bun.file(join(import.meta.dirname, "../../../rules/regex.md")),
+  )
+  return Effect.runPromise(ContextRules.load(workspace))
+})
+
+export const test = withReminder.extend("standards", async ({ workspace }) => {
   const config = join(import.meta.dirname, "../../..")
   for (const pattern of ["rules/**/*.md", "skills/coding-standards/**/*.md"]) {
     for await (const name of new Bun.Glob(pattern).scan({ cwd: config })) {
