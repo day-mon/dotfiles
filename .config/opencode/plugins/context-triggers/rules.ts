@@ -2,6 +2,7 @@ import * as Bun from "bun"
 import { realpath } from "node:fs/promises"
 import { isAbsolute, join, relative, resolve, sep } from "node:path"
 import { Effect, Option, Schema } from "effect"
+import { type Condition, FileConditions } from "./conditions"
 import { type Instruction, SkillReferences } from "./references"
 
 interface Workspace {
@@ -14,6 +15,7 @@ interface Rule {
   patterns: Bun.Glob[]
   include: readonly string[]
   instruction?: Instruction
+  when?: Condition
 }
 
 type Source = "global" | "project"
@@ -28,6 +30,7 @@ export class ContextRules {
       ),
     ),
     include: Schema.optionalKey(Schema.NonEmptyArray(SkillReferences.PATH)),
+    when: Schema.optionalKey(FileConditions.WHEN),
   })
   private static readonly TRUST = Schema.fromJsonString(
     Schema.Array(Schema.NonEmptyString),
@@ -129,13 +132,18 @@ export class ContextRules {
       const value = match?.[2]?.trim()
       if (!header) return yield* Effect.fail("missing_frontmatter")
       const metadata = yield* Effect.try(() => Bun.YAML.parse(header))
-      const { paths, include = [] } = yield* decode(metadata)
+      const { paths, include = [], when } = yield* decode(metadata)
       if (!value && !include.length) return yield* Effect.fail("empty_rule")
       const patterns = yield* Effect.try(() =>
         paths.map((pattern) => new Bun.Glob(pattern)),
       )
       return [
-        { patterns, include, instruction: value ? { key, value } : undefined },
+        {
+          patterns,
+          include,
+          when,
+          instruction: value ? { key, value } : undefined,
+        },
       ]
     }).pipe(
       Effect.catch(() =>
@@ -172,7 +180,14 @@ export class ContextRules {
       )
       if (!matches.length) return []
       const stat = yield* Effect.tryPromise(() => Bun.file(target).stat())
-      return stat.isFile() ? matches : []
+      if (!stat.isFile()) return []
+      const conditions = yield* FileConditions.create(
+        this.workspace.project,
+        target,
+      )
+      return yield* Effect.filter(matches, (rule) =>
+        conditions.matches(rule.when),
+      )
     }).pipe(
       Effect.map((rules) => this.compose(rules)),
       Effect.catch((error) =>

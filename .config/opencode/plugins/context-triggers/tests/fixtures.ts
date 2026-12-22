@@ -2,9 +2,11 @@ import * as Bun from "bun"
 import { mkdtemp, realpath, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { Effect } from "effect"
 import { test as base } from "vitest"
+import { ContextRules } from "#rules"
 
-export const test = base.extend(
+const withWorkspace = base.extend(
   "workspace",
   async ({ task }, { onCleanup }) => {
     const root = await mkdtemp(
@@ -30,3 +32,22 @@ export const test = base.extend(
     }
   },
 )
+
+export const test = withWorkspace.extend("standards", async ({ workspace }) => {
+  const config = join(import.meta.dirname, "../../..")
+  for (const pattern of ["rules/**/*.md", "skills/coding-standards/**/*.md"]) {
+    for await (const name of new Bun.Glob(pattern).scan({ cwd: config })) {
+      if (name.startsWith("rules/private/")) continue
+      await Bun.write(
+        join(workspace.globalRules, "..", name),
+        Bun.file(join(config, name)),
+      )
+    }
+  }
+  const rules = await Effect.runPromise(ContextRules.load(workspace))
+  return async (path: string, source: string) => {
+    const target = join(workspace.project, path)
+    await Bun.write(target, source)
+    return Effect.runPromise(rules.forRead({ path: target }))
+  }
+})

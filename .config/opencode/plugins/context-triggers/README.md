@@ -48,6 +48,43 @@ An unsafe path or invalid header disables that rule. Missing, empty or linked
 references are skipped without dropping the rest of the rule. Run `/reload`
 after editing a reference.
 
+## Narrow a path match
+
+Add one `when` condition to a rule. It must match in addition to the path.
+For example, this reminder only appears after reading a file that imports the
+package. It doesn't load the entire companion skill.
+
+```markdown
+---
+paths: ["**/*.{ts,tsx}"]
+when:
+  imports: "@tanstack/react-query"
+---
+
+Use the `tanstack-query` skill for query and mutation changes in this file.
+```
+
+| Condition | What the plugin checks |
+| --- | --- |
+| `when: { imports: react-hook-form }` | Bun's import scanner finds that exact module in the file. Comments, plain strings and type-only imports don't count. |
+| `when: { dependency: better-result }` | The nearest `package.json` declares the package as a regular, dev, optional or peer dependency. |
+| `when: shadcn` | `components.json` exists in that package, or at the checkout root if there's no package manifest. |
+| `when: next-cache-components` | The package declares Next.js 16.3+ and `next.config.js`, `.mjs` or `.ts` contains a literal `cacheComponents: true`. |
+
+Manifest lookup stops at the checkout root. The Next.js check prefers the
+package's local `node_modules/next/package.json` over the declared version.
+It doesn't follow symlinks or execute configuration files. Dynamic values,
+hoisted installs and complex version ranges can need a project-specific rule.
+
+## Included rules
+
+Reading `UserCard.test.tsx` loads the general, TypeScript, React, testing and
+Vitest references. A plain `.ts` file doesn't trigger React guidance unless
+it's under `hooks/` or uses a hook name such as `use-user.ts` or `useUser.ts`.
+Python, Rust and test files have their own rules. The `packages/` rules add
+the relevant error or caching guide and short reminders for shadcn, TanStack
+Query and React Hook Form.
+
 ## Trust a checkout
 
 1. Run `pwd -P` at the checkout root.

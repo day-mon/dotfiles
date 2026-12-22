@@ -1,9 +1,9 @@
 ---
 paths:
-  - "**/*.test.tsx"
-  - "**/*.spec.tsx"
+  - "**/*.{test,spec}.{tsx,jsx}"
+  - "**/{tests,__tests__}/**/*.{tsx,jsx}"
+include:
+  - coding-standards/references/react.md
+  - coding-standards/references/testing.md
+  - coding-standards/references/testing-vitest.md
 ---
-
-For React tests, assert what users can see or do. Prefer accessible role and
-name queries over selectors tied to the component's markup. When a test needs
-an API response, mock the network with MSW rather than mocking the hook.
