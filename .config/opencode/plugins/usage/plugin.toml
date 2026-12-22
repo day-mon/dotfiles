@@ -1,0 +1,7 @@
+#:schema node_modules/@opencode/plugin/gui-experimental/plugin.schema.json
+id = "opencode-usage"
+name = "My Usage"
+version = "0.1.0"
+contract = "1.22"
+entry = "gui/init.ts"
+description = "Compare tokens, steps and estimated cost by model and provider across local projects."
