@@ -22,7 +22,7 @@ interface Filters extends Selection {
 
 interface Column {
   bar: Bucket
-  value: number
+  total: Totals
   parts: Map<string, number>
 }
 
@@ -143,13 +143,8 @@ export class Dashboard {
         : undefined
     const rows = bar ? Usage.rank(bar.models, this.filters) : leaders
     const visible = bar ? Usage.totals(bar.models) : total
-    const amount = visible[metric]
     return [
-      ui.row({ w: "full", gap: 10 }, [
-        this.metric("tokens", total),
-        this.metric("steps", total),
-        this.metric("cost", total),
-      ]),
+      this.metrics(total),
       ui.row({ w: "full", align: "center", justify: "between" }, [
         ui.segmented({
           label: "Group usage by",
@@ -184,11 +179,11 @@ export class Dashboard {
               help: "Show the full period",
               onPress: () => this.update({ selected: null }),
             }),
-          ui.text(this.format(amount, metric), {
+          ui.text(this.format(visible, metric), {
             mono: true,
             size: 12,
             color: "text-weak",
-            help: this.exact(amount, metric),
+            help: this.exact(visible, metric),
           }),
         ]),
         ui.divider(),
@@ -196,7 +191,7 @@ export class Dashboard {
           this.row({
             row,
             index,
-            amount,
+            amount: visible[metric],
             color: this.color(
               leaders.findIndex((leader) => leader.name === row.name),
             ),
@@ -222,23 +217,43 @@ export class Dashboard {
     return this.period === "7d" ? "7 days · Daily" : "30 days · Daily"
   }
 
+  private metrics(total: Totals): UiNode {
+    return ui.col({ w: "full", gap: 8 }, [
+      ui.row({ w: "full", gap: 10 }, [
+        this.metric("tokens", total),
+        this.metric("steps", total),
+        this.metric("cost", total),
+      ]),
+      Usage.hasEstimate(total) &&
+        ui.text(
+          `* ${this.money(total.cost - total.reportedCost)} at Astra API rates + ${this.money(total.reportedCost)} reported by OpenCode. Not a bill.`,
+          { size: 11, color: "text-weak", wrap: true },
+        ),
+    ])
+  }
+
   private metric(metric: Metric, total: Totals): UiNode {
     const active = metric === this.filters.metric
-    const label = { tokens: "Tokens", steps: "Steps", cost: "Est. cost" }[
-      metric
-    ]
-    const value = total[metric]
+    const hasEstimate = Usage.hasEstimate(total)
+    const value = this.format(total, metric)
+    const label = {
+      tokens: "Tokens",
+      steps: "Steps",
+      cost: hasEstimate ? "API equiv." : "Est. cost",
+    }[metric]
     const help = {
       tokens: "Includes reasoning and cached tokens",
       steps: "Model steps, not user prompts",
-      cost: "Reported by OpenCode, not an invoice. Some providers report zero.",
+      cost: hasEstimate
+        ? "OpenCode’s reported cost plus Astra API estimates for zero-cost usage."
+        : "Reported by OpenCode, not an invoice. Some providers report zero.",
     }[metric]
     return ui.col(
       {
         key: metric,
         role: "button",
         focusable: true,
-        label: `${label}: ${this.exact(value, metric)}`,
+        label: `${label}: ${this.exact(total, metric)}`,
         w: 0,
         grow: 1,
         gap: 4,
@@ -250,8 +265,9 @@ export class Dashboard {
       },
       [
         ui.text(label, { size: 12, color: "text-weak" }),
-        ui.text(this.format(value, metric), {
-          size: 18,
+        ui.text(value, {
+          size: value.length > 8 ? 16 : 18,
+          lineHeight: 23,
           weight: "semibold",
           tabular: true,
           color: "text-strong",
@@ -276,10 +292,14 @@ export class Dashboard {
       const parts = new Map<string, number>()
       for (const row of Usage.rank(bar.models, this.filters))
         parts.set(row.name, row[metric])
-      return { bar, parts, value: Usage.totals(bar.models)[metric] }
+      return { bar, parts, total: Usage.totals(bar.models) }
     })
-    const peak = Math.max(0, ...columns.map((c) => c.value))
-    if (!peak) return this.notice(`No ${metric} recorded for this period.`)
+    const peak = columns.reduce<Totals>(
+      (best, { total }) => (total[metric] > best[metric] ? total : best),
+      Usage.totals([]),
+    )
+    if (!peak[metric])
+      return this.notice(`No ${metric} recorded for this period.`)
     const start = columns[0]?.bar.from ?? this.now
     const height = Dashboard.HEIGHT
     return ui.col({ gap: 6, w: "full" }, [
@@ -298,7 +318,9 @@ export class Dashboard {
               fill: "border-weak",
             }),
           ),
-          ...columns.map((column) => this.column({ column, leaders, peak })),
+          ...columns.map((column) =>
+            this.column({ column, leaders, peak: peak[metric] }),
+          ),
         ],
       ),
       ui.row({ w: "full", justify: "between" }, [
@@ -331,8 +353,8 @@ export class Dashboard {
     peak: number
   }): UiNode {
     const { selected, metric } = this.filters
-    const { bar, parts, value } = column
-    const label = `${this.dates(bar)} · ${this.exact(value, metric)}`
+    const { bar, parts, total } = column
+    const label = `${this.dates(bar)} · ${this.exact(total, metric)}`
     const active = selected === bar.from
     const blocks: UiNode[] = []
     for (const [index, leader] of leaders.entries()) {
@@ -397,7 +419,7 @@ export class Dashboard {
         ? breakdown[0]?.name
         : `${breakdown.length} ${other}s`
     const share = amount > 0 ? row[metric] / amount : 0
-    const label = this.exact(row[metric], metric)
+    const label = this.exact(row, metric)
     return ui.col({ w: "full" }, [
       ui.row(
         {
@@ -435,7 +457,7 @@ export class Dashboard {
             }),
           ]),
           ui.col({ align: "end", gap: 3 }, [
-            ui.text(this.format(row[metric], metric), {
+            ui.text(this.format(row, metric), {
               weight: "medium",
               size: 13,
               tabular: true,
@@ -455,7 +477,7 @@ export class Dashboard {
       isOpen &&
         ui.col({ w: "full", gap: 8, pl: 24, pb: 14 }, [
           ...breakdown.map((part) =>
-            this.line(part.name, this.exact(part[metric], metric)),
+            this.line(part.name, this.exact(part, metric)),
           ),
           this.breakdown(row),
         ]),
@@ -465,6 +487,7 @@ export class Dashboard {
 
   private breakdown(total: Totals): UiNode {
     const input = total.input + total.read + total.write
+    const hasEstimate = Usage.hasEstimate(total)
     return ui.col({ w: "full", gap: 7 }, [
       this.line("Input", this.i18n.Number(total.input)),
       this.line("Output", this.i18n.Number(total.output)),
@@ -478,12 +501,14 @@ export class Dashboard {
       ui.divider(),
       this.line("Total tokens", this.i18n.Number(total.tokens)),
       this.line("Steps", this.i18n.Number(total.steps)),
-      this.line("Estimated cost", this.format(total.cost, "cost")),
-      ui.text("OpenCode estimates, not a bill. Some providers report $0.", {
-        size: 11,
-        color: "text-weak",
-        wrap: true,
-      }),
+      this.line("Reported by OpenCode", this.money(total.reportedCost)),
+      hasEstimate && this.line("API equivalent", this.format(total, "cost")),
+      ui.text(
+        hasEstimate
+          ? "* Uses Astra API rates where OpenCode reports $0. Not a charge."
+          : "OpenCode estimates, not a bill. Some providers report $0.",
+        { size: 11, color: "text-weak", wrap: true },
+      ),
     ])
   }
 
@@ -501,18 +526,23 @@ export class Dashboard {
     ])
   }
 
-  private format(value: number, metric: Metric): string {
+  private money(value: number): string {
+    return value > 0 && value < 0.01 ? "<$0.01" : `$${value.toFixed(2)}`
+  }
+
+  private format(total: Totals, metric: Metric): string {
+    const value = total[metric]
     if (metric === "cost")
-      return value > 0 && value < 0.01 ? "<$0.01" : `$${value.toFixed(2)}`
+      return this.money(value) + (Usage.hasEstimate(total) ? "*" : "")
     if (value < 10000) return this.i18n.Number(value)
     const power = Math.min(4, Math.floor(Math.log10(value) / 3))
     const divided = value / 1000 ** power
     return `${divided.toFixed(divided < 10 ? 2 : 1)}${" KMBT"[power]}`
   }
 
-  private exact(value: number, metric: Metric): string {
-    if (metric === "cost") return this.format(value, metric)
-    return `${this.i18n.Number(value)} ${metric}`
+  private exact(total: Totals, metric: Metric): string {
+    if (metric === "cost") return this.format(total, metric)
+    return `${this.i18n.Number(total[metric])} ${metric}`
   }
 
   private percent(value: number): string {
