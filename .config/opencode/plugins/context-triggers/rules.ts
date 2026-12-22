@@ -228,6 +228,11 @@ export class ContextRules {
         target,
         size: stat.size,
         change,
+        signals: matches.flatMap(({ when }) =>
+          when && typeof when === "object" && "syntax" in when
+            ? when.syntax
+            : [],
+        ),
       })
       return yield* Effect.filter(matches, (rule) =>
         conditions.matches(rule.when),

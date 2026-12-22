@@ -16,6 +16,8 @@
     "effect": "^4.1.0"
   },
   "dependencies": {
+    "@ast-grep/lang-python": "0.0.7",
+    "@ast-grep/napi": "0.51.4",
     "diff": "9.0.0",
     "oxc-parser": "0.164.0"
   },

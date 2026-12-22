@@ -17,11 +17,17 @@ import type {
 import type { FileChange } from "./rules"
 
 export type Signal = typeof SyntaxMatcher.SIGNAL.Type
+export type PythonRule = typeof SyntaxMatcher.PYTHON.Type
 type Binding = Expression | "zod" | null
 
-interface Candidate {
+export interface Candidate {
   signal: Signal
   nodes: Span[]
+}
+
+export interface SyntaxResult {
+  candidates: Candidate[]
+  comments: Span[]
 }
 
 interface LineEdit {
@@ -29,24 +35,41 @@ interface LineEdit {
   after: string
 }
 
+interface AddedOffsets {
+  source: string
+  patch: string
+  candidates: Candidate[]
+}
+
 export interface ScanFile {
   project: string
   target: string
   size: number
   change: FileChange | null
+  signals: readonly Signal[]
 }
 
 export class SyntaxMatcher {
-  static readonly SIGNAL = Schema.Literals([
-    "serialized-data-match",
-    "schema-regex",
-    "dynamic-regex",
-    "manual-tokenization",
-    "rendered-text-match",
+  private static readonly TEXT = Schema.NonEmptyString.check(Schema.isTrimmed())
+  static readonly PYTHON = Schema.Struct({
+    language: Schema.Literal("python"),
+    patterns: Schema.NonEmptyArray(this.TEXT),
+    imports: Schema.optionalKey(Schema.NonEmptyArray(this.TEXT)),
+    resolves: Schema.optionalKey(Schema.Record(this.TEXT, this.TEXT)),
+  })
+  static readonly SIGNAL = Schema.Union([
+    this.PYTHON,
+    Schema.Literals([
+      "serialized-data-match",
+      "schema-regex",
+      "dynamic-regex",
+      "manual-tokenization",
+      "rendered-text-match",
+    ]),
   ])
   private static readonly MAX_BYTES = 512 * 1024
   private static readonly MAX_INLINE_EDITS = 32
-  private static readonly SOURCE = new Bun.Glob(
+  private static readonly JAVASCRIPT = new Bun.Glob(
     "**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
   )
   private static readonly EXCLUDED = new Bun.Glob(
@@ -81,33 +104,38 @@ export class SyntaxMatcher {
     target,
     size,
     change,
+    signals,
   }: ScanFile): Promise<ReadonlySet<Signal>> {
     const path = relative(project, target)
     if (
       size > this.MAX_BYTES ||
-      !this.SOURCE.match(path) ||
       this.EXCLUDED.match(path) ||
       change?.more ||
       (change && change.status !== "added" && !change.patch)
     )
       return new Set()
 
+    const python = path.endsWith(".py")
+      ? signals.filter((signal) => typeof signal !== "string")
+      : []
+    const javascript =
+      this.JAVASCRIPT.match(path) &&
+      signals.some((signal) => typeof signal === "string")
+    if (!python.length && !javascript) return new Set()
     const source = await Bun.file(target).text()
-    const oxc = await import("oxc-parser")
-    const result = oxc.parseSync(target, source, {
-      rawTransfer: oxc.rawTransferSupported(),
-      preserveParens: false,
-    })
-    if (result.errors.length) return new Set()
-    const matcher = new SyntaxMatcher()
-    new oxc.Visitor(matcher.visitor()).visit(result.program)
-    const { candidates } = matcher
+    const { candidates, comments } = javascript
+      ? await this.javascript(target, source)
+      : (await import("./python")).PythonMatcher.scan(source, python)
     if (!candidates.length) return new Set()
     if (change?.status !== "modified" || !change.patch)
       return new Set(candidates.map(({ signal }) => signal))
 
-    const added = await matcher.addedOffsets(source, change.patch)
-    for (const { start, end } of result.comments) added.fill(0, start, end)
+    const added = await this.addedOffsets({
+      source,
+      patch: change.patch,
+      candidates,
+    })
+    for (const { start, end } of comments) added.fill(0, start, end)
     const touched = ({ start, end }: Span) =>
       added.subarray(start, end).includes(1)
     return new Set(
@@ -115,6 +143,21 @@ export class SyntaxMatcher {
         .filter(({ nodes }) => nodes.some(touched))
         .map(({ signal }) => signal),
     )
+  }
+
+  private static async javascript(
+    target: string,
+    source: string,
+  ): Promise<SyntaxResult> {
+    const oxc = await import("oxc-parser")
+    const result = oxc.parseSync(target, source, {
+      rawTransfer: oxc.rawTransferSupported(),
+      preserveParens: false,
+    })
+    const matcher = new SyntaxMatcher()
+    if (!result.errors.length)
+      new oxc.Visitor(matcher.visitor()).visit(result.program)
+    return { candidates: matcher.candidates, comments: result.comments }
   }
 
   private static lineEdits(
@@ -142,16 +185,17 @@ export class SyntaxMatcher {
     return edits
   }
 
-  private async addedOffsets(
-    source: string,
-    patch: string,
-  ): Promise<Uint8Array> {
+  private static async addedOffsets({
+    source,
+    patch,
+    candidates,
+  }: AddedOffsets): Promise<Uint8Array> {
     const { parsePatch, diffWordsWithSpace } = await import("diff")
     const files = parsePatch(patch)
     if (files.length !== 1 || !files[0]) return new Uint8Array()
     const edits = SyntaxMatcher.lineEdits(files[0].hunks)
     const relevant = new Uint8Array(source.length)
-    for (const { nodes } of this.candidates) {
+    for (const { nodes } of candidates) {
       for (const { start, end } of nodes) relevant.fill(1, start, end)
     }
     const offsets = new Uint8Array(source.length)

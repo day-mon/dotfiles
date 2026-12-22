@@ -273,3 +273,175 @@ test("missing, truncated, or malformed diffs don't turn a patch into a whole-fil
     ["Base"],
   ])
 })
+
+test.for([
+  "import re, json\nre.search(pattern, json.dumps(data))",
+  "import json\nimport re\nre.findall(pattern, json.dumps(data))",
+  "import re, json\ndef other(re): pass\nre.search(p, json.dumps(data))",
+  `import json, re
+def check(data):
+    payload: str = json.dumps(data)
+    return re.search(
+        pattern,  # the search expression
+        payload,
+    )`,
+])("recognizes serialized Python inputs: %s", async (source, { standards }) => {
+  const matches = await standards("src/check.py", source)
+  const reminders = matches.filter(({ value }) =>
+    value.startsWith("Does this require regex?"),
+  )
+  expect(reminders).toHaveLength(1)
+  expect(reminders[0]?.value).not.toContain("json.dumps")
+})
+
+test.for([
+  "# re.search(p, json.dumps(data))",
+  `example = "re.search(p, json.dumps(data))"`,
+  "client.search(p, json.dumps(data))",
+  "re.search(p, text)",
+  "re.search(p, serializer.dumps(data))",
+  "def check(re):\n    return re.search(p, json.dumps(data))",
+  "def check(json: object):\n    return re.search(p, json.dumps(data))",
+  "json = other\nre.search(p, json.dumps(data))",
+  "import other as re\nre.search(p, json.dumps(data))",
+  "from other import json\nre.search(p, json.dumps(data))",
+  "for re in clients:\n    re.search(p, json.dumps(data))",
+  "[re.search(p, json.dumps(data)) for json in clients]",
+  "class C:\n    text = json.dumps(data)\n    def check(self, text2): return re.search(p, text)",
+  "payload = json.dumps(data)\ndef check(payload):\n    return re.search(p, payload)",
+  "payload = json.dumps(data)\npayload = text\nre.search(p, payload)",
+  "re.search(p, payload)\npayload = json.dumps(data)",
+  "if ok:\n    payload = json.dumps(data)\nre.search(p, payload)",
+  "re.search(p, json.dumps(data))\nbroken =",
+  "re.search(p, json.dumps(data))\ndef broken(: pass",
+])("ignores Python near misses: %s", async (body, { standards }) => {
+  const matches = await standards("src/check.py", `import re, json\n${body}`)
+  expect(matches.map(({ value }) => value.split("\n")[0])).toStrictEqual([
+    "# Coding standards",
+    "# Python",
+  ])
+})
+
+test("Python and JavaScript share the shipped reminder across a patch and later reads", async ({
+  workspace,
+}) => {
+  await Bun.write(
+    join(workspace.globalRules, "regex.md"),
+    Bun.file(join(import.meta.dirname, "../../../rules/regex.md")),
+  )
+  const rules = await Effect.runPromise(ContextRules.load(workspace))
+  const file = join(workspace.directory, "check.py")
+  await Bun.write(file, "import re, json\nre.search(p, json.dumps(data))")
+  await Bun.write(workspace.target, "new RegExp(input)")
+  const matches = await Effect.runPromise(
+    rules.forPatch({ files: [{ file, status: "added" }] }),
+  )
+  expect(matches).toHaveLength(1)
+  const read = { path: workspace.target }
+  await expect(Effect.runPromise(rules.forRead(read))).resolves.toStrictEqual(
+    matches,
+  )
+  const active = new Map(matches.map(({ key, value }) => [key, value]))
+  await expect(
+    Effect.runPromise(rules.pending(active).forRead(read)),
+  ).resolves.toStrictEqual([])
+})
+
+test("a trusted Markdown rule can match a new Python pattern independently of its siblings", async ({
+  workspace,
+}) => {
+  const rule = (pattern: string) => `---
+paths: ["**/*.py"]
+when:
+  syntax:
+    - language: python
+      patterns: ['${pattern}']
+---
+Use the project client.`
+  await Bun.write(workspace.trust, JSON.stringify([workspace.project]))
+  await Bun.write(join(workspace.projectRules, "bad.md"), rule("$$$"))
+  await Bun.write(
+    join(workspace.projectRules, "post.md"),
+    rule("client.post($URL)"),
+  )
+  await Bun.write(
+    join(workspace.projectRules, "get.md"),
+    rule("client.get($URL)"),
+  )
+  const path = join(workspace.directory, "client.py")
+  await Bun.write(path, "client.get(secret_url)")
+  const rules = await Effect.runPromise(ContextRules.load(workspace))
+  const matches = await Effect.runPromise(rules.forRead({ path }))
+  expect(matches.map(({ value }) => value)).toStrictEqual([
+    "Use the project client.",
+  ])
+  const active = new Map(matches.map(({ key, value }) => [key, value]))
+  await expect(
+    Effect.runPromise(rules.pending(active).forRead({ path })),
+  ).resolves.toStrictEqual([])
+})
+
+test.for([
+  { path: "src/check.py", prefix: "" },
+  { path: "src/generated/check.py", prefix: "import re, json\n" },
+  { path: "src/check.generated.py", prefix: "import re, json\n" },
+  { path: "src/big.py", prefix: `import re, json\n#${"x".repeat(524288)}\n` },
+])(
+  "keeps ordinary Python guidance without eligible imports or source: $path",
+  async ({ path, prefix }, { standards }) => {
+    const matches = await standards(
+      path,
+      `${prefix}re.search(p, json.dumps(data))`,
+    )
+    expect(matches.map(({ value }) => value.split("\n")[0])).toStrictEqual([
+      "# Coding standards",
+      "# Python",
+    ])
+  },
+)
+
+test.for([
+  { before: "json.dumps(old)", after: "json.dumps(new)", hit: true },
+  { before: "log(1)", after: "log(2)", hit: false },
+  { before: "# old", after: "# new", hit: false },
+  { before: "  # old", after: "    # new", hit: false },
+  {
+    before: "          payload)",
+    after: "          # note\n          payload)",
+    hit: false,
+  },
+  { before: "search(p,", after: "search(q,", hit: true },
+])(
+  "checks Python edits to $before",
+  async ({ before, after, hit }, { workspace }) => {
+    await Bun.write(
+      join(workspace.globalRules, "check.md"),
+      `---
+paths: ["**/*.py"]
+when:
+  syntax:
+    - language: python
+      imports: [re, json]
+      patterns: ['re.search($PATTERN, $TEXT)']
+      resolves: { TEXT: 'json.dumps($DATA)' }
+---
+Check`,
+    )
+    const rules = await Effect.runPromise(ContextRules.load(workspace))
+    const file = join(workspace.directory, "check.py")
+    const original = `import json, re
+title = "🏡"; payload = json.dumps(old); log(1)
+re.search(p,  # old
+          payload)
+`
+    const source = original.replace(before, after)
+    await Bun.write(file, source)
+    const patch = createPatch(file, original, source)
+    const matches = await Effect.runPromise(
+      rules.forPatch({ files: [{ file, status: "modified", patch }] }),
+    )
+    expect(matches.map(({ value }) => value)).toStrictEqual(
+      hit ? ["Check"] : [],
+    )
+  },
+)

@@ -1,8 +1,15 @@
 ---
 paths:
-  - "**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
+  - "**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,py}"
 when:
   syntax:
+    - language: python
+      imports: [re, json]
+      patterns:
+        - 're.search($PATTERN, $TEXT)'
+        - 're.findall($PATTERN, $TEXT)'
+      resolves:
+        TEXT: 'json.dumps($DATA)'
     - serialized-data-match
     - schema-regex
     - dynamic-regex

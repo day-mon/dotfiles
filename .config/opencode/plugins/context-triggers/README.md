@@ -70,7 +70,7 @@ Use the `tanstack-query` skill for query and mutation changes in this file.
 | --- | --- |
 | `when: { imports: react-hook-form }` | Bun's import scanner finds that exact module in the file. Comments, plain strings and type-only imports don't count. |
 | `when: { dependency: better-result }` | The nearest `package.json` declares the package as a regular, dev, optional or peer dependency. |
-| `when: { syntax: [schema-regex, dynamic-regex] }` | At least one named check matches JavaScript or TypeScript syntax, including JSX and TSX. |
+| `when.syntax` | At least one Python pattern or JavaScript/TypeScript check matches the file's syntax. |
 | `when: shadcn` | `components.json` exists in that package, or at the checkout root if there's no package manifest. |
 | `when: next-cache-components` | The package declares Next.js 16.3+ and `next.config.js`, `.mjs` or `.ts` contains a literal `cacheComponents: true`. |
 
@@ -81,8 +81,56 @@ hoisted installs and complex version ranges can need a project-specific rule.
 
 ## Match code instead of text
 
-Use `when.syntax` to add a reminder without blocking an edit. The included
-`regex.md` rule uses all five checks. A regex literal alone doesn't trigger it.
+Use `when.syntax` to add a reminder without blocking an edit. The plugin
+loads the parser only for a matching path with a pending syntax rule. All
+rules for that file share one parse per tool call. Only the Markdown body
+and its includes go into the session, never matched code or captures.
+The included `regex.md` uses one reminder for Python and JavaScript/TypeScript.
+
+### Python
+
+Write [ast-grep patterns](https://ast-grep.github.io/guide/pattern-syntax.html)
+as Python code. `$PATTERN` and `$DATA` each match one syntax node. A comment
+or a string containing the example call doesn't match.
+
+```markdown
+---
+paths: ["**/*.py"]
+when:
+  syntax:
+    - language: python
+      imports: [re, json]
+      patterns:
+        - 're.search($PATTERN, json.dumps($DATA))'
+---
+
+Can you check the data directly instead of searching the serialized JSON?
+```
+
+To match `text = json.dumps(data)` followed by `re.search(pattern, text)`
+as well as the inline call, replace `patterns` with the following two fields.
+The second pattern adds `re.findall` without a plugin change.
+
+```yaml
+      patterns:
+        - 're.search($PATTERN, $TEXT)'
+        - 're.findall($PATTERN, $TEXT)'
+      resolves:
+        TEXT: 'json.dumps($DATA)'
+```
+
+- `patterns` matches any listed alternative. Add another line and run `/reload`.
+- `imports` is optional. It requires every listed module to be imported by
+  name and visible at the call. A parameter named `re` shadows `import re`.
+  The plugin doesn't rewrite aliases or follow imports into other files.
+- `resolves` is optional. Each key names a capture without `$`. The plugin
+  checks its expression directly or follows one prior, unconditional
+  assignment to the name. It skips ambiguous or reassigned names.
+
+### JavaScript and TypeScript
+
+Oxc follows simple local `const` bindings in JS, JSX, TS and TSX. It doesn't
+resolve types. A regex literal alone doesn't trigger the reminder.
 
 | Check | Example |
 | --- | --- |
@@ -92,11 +140,7 @@ Use `when.syntax` to add a reminder without blocking an edit. The included
 | `manual-tokenization` | `text.split(/\s+/).filter(Boolean)` |
 | `rendered-text-match` | `buildSystemPrompt().replace(/header/, "")` |
 
-The plugin loads Oxc only when a matching path has a pending syntax rule.
-It parses each file once per tool call and follows simple local `const`
-bindings. It doesn't resolve types or follow imports into other files.
-Only the rule text and its includes go into the session, never matched code.
-Once the session has that guidance, the plugin skips the rule.
+### Reads and patches
 
 Reads and new files check the whole file. On a modified file, the plugin
 looks for added text in the matching expression or a referenced value.
