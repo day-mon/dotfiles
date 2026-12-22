@@ -98,6 +98,22 @@ or `typescript` for `.ts`, `.tsx`, `.mts` and `.cts`. List both languages
 when a pattern applies to JavaScript and TypeScript. The extension selects
 the parser even if the path glob matches several languages.
 
+### Check where a pattern appears
+
+[`property-access.md`](../../rules/property-access.md) suggests naming a
+function or constructor result before reading a property in TypeScript and
+Python. It matches `getTickets().length` and `User(data).name`, but allows
+`tickets.length` and `items.filter(active).map(label)`.
+
+Two optional ast-grep conditions distinguish a property from a method call:
+
+- `has` checks a direct child in the specified `field` against `any` of
+  the listed `kind` or `pattern` alternatives. The rule checks the `object`
+  itself, without following a named variable back to its assignment.
+- `not.inside` excludes a match in a specific parent `kind` and `field`.
+  Excluding a call's `function` field allows `user().validate()` without
+  hiding a property passed as an argument, such as `print(user().name)`.
+
 ### Python
 
 ```markdown

@@ -50,15 +50,31 @@ export interface ScanFile {
 export class SyntaxMatcher {
   private static readonly TEXT = Schema.NonEmptyString.check(Schema.isTrimmed())
   private static readonly LIST = Schema.NonEmptyArray(this.TEXT)
+  private static readonly KIND = Schema.Struct({ kind: this.TEXT })
+  private static readonly CHILD = Schema.Union([
+    this.KIND,
+    Schema.Struct({ pattern: this.TEXT }),
+  ])
   private static readonly MATCH = {
     patterns: this.LIST,
     strictness: Schema.optionalKey(Schema.Literals(["smart", "relaxed"])),
+    has: Schema.optionalKey(
+      Schema.Struct({
+        field: this.TEXT,
+        any: Schema.mutable(Schema.NonEmptyArray(this.CHILD)),
+      }),
+    ),
+    not: Schema.optionalKey(
+      Schema.Struct({
+        inside: Schema.Struct({ kind: this.TEXT, field: this.TEXT }),
+      }),
+    ),
     globals: Schema.optionalKey(this.LIST),
     resolves: Schema.optionalKey(Schema.suspend(() => this.RESOLUTIONS)),
   }
   static readonly CONSTRAINT = Schema.Union([
     this.TEXT,
-    Schema.Struct({ kind: this.TEXT }),
+    this.KIND,
     Schema.Struct({ literal: Schema.Boolean }),
     Schema.Struct({ from: this.LIST }),
     Schema.Struct({ names: this.LIST }),

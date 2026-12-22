@@ -1,5 +1,5 @@
-import * as Bun from "bun"
 import { join } from "node:path"
+import * as Bun from "bun"
 import { expect } from "vitest"
 import { test } from "./fixtures"
 
@@ -36,7 +36,7 @@ test("a plain README does not activate source rules", async ({ standards }) => {
   await expect(standards("README.md", "Hello")).resolves.toStrictEqual([])
 })
 
-test("the package rules load full error and caching guides but only short companion reminders", async ({
+test("package guidance composes with a short reminder for useForm().formState", async ({
   workspace,
   standards,
 }) => {
@@ -68,11 +68,11 @@ test("the package rules load full error and caching guides but only short compan
     "# Next.js Cache Components",
     "# React",
   ])
-  expect(
-    reminders.map(
-      ({ value }) =>
-        value.match(/`(react-hook-form|shadcn|tanstack-query)`/)?.[1],
-    ),
-  ).toStrictEqual(["react-hook-form", "shadcn", "tanstack-query"])
+  expect(reminders.map(({ value }) => value)).toStrictEqual([
+    expect.stringContaining("`react-hook-form`"),
+    expect.stringContaining("`shadcn`"),
+    expect.stringContaining("`tanstack-query`"),
+    expect.stringContaining("Assign function and constructor results"),
+  ])
   expect(reminders.every(({ value }) => !value.includes("\n"))).toBe(true)
 })

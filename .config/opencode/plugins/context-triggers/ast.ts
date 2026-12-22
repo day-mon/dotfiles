@@ -55,11 +55,13 @@ export abstract class AstMatcher {
   private static query({
     patterns,
     strictness = "smart",
-  }: Pick<Signal, "patterns" | "strictness">): NapiConfig {
+    has,
+    not,
+  }: Pick<Signal, "patterns" | "strictness" | "has" | "not">): NapiConfig {
     const alternatives = patterns.map((context) => ({
       pattern: { context, strictness },
     }))
-    return { rule: { any: alternatives } }
+    return { rule: { any: alternatives, has, not } }
   }
 
   private static span(node: SgNode): Span {
