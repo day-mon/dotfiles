@@ -1,7 +1,8 @@
-import * as Bun from "bun"
 import { realpath } from "node:fs/promises"
 import { dirname, join } from "node:path"
+import * as Bun from "bun"
 import { Effect, Schema } from "effect"
+import { type ScanFile, type Signal, SyntaxMatcher } from "./syntax"
 
 interface PackageInfo {
   directory: string
@@ -14,6 +15,7 @@ export class FileConditions {
   static readonly WHEN = Schema.Union([
     Schema.Struct({ imports: Schema.NonEmptyString }),
     Schema.Struct({ dependency: Schema.NonEmptyString }),
+    Schema.Struct({ syntax: Schema.NonEmptyArray(SyntaxMatcher.SIGNAL) }),
     Schema.Literals(["shadcn", "next-cache-components"]),
   ])
   private static readonly DEPENDENCIES = Schema.optionalKey(
@@ -33,18 +35,19 @@ export class FileConditions {
   private constructor(
     private readonly imports: Effect.Effect<Set<string>>,
     private readonly manifest: Effect.Effect<PackageInfo | null>,
+    private readonly syntax: Effect.Effect<ReadonlySet<Signal>>,
   ) {}
 
-  static create(
-    project: string,
-    target: string,
-  ): Effect.Effect<FileConditions> {
+  static create(file: ScanFile): Effect.Effect<FileConditions> {
+    const { project, target } = file
     return Effect.all([
       Effect.cached(this.scanImports(target)),
       Effect.cached(this.nearestPackage(project, target)),
+      Effect.cached(SyntaxMatcher.scan(file)),
     ]).pipe(
       Effect.map(
-        ([imports, manifest]) => new FileConditions(imports, manifest),
+        ([imports, manifest, syntax]) =>
+          new FileConditions(imports, manifest, syntax),
       ),
     )
   }
@@ -67,6 +70,10 @@ export class FileConditions {
         pkg ? FileConditions.hasNextCache(pkg) : Effect.succeed(false),
       )
     }
+    if ("syntax" in when)
+      return Effect.map(this.syntax, (found) =>
+        when.syntax.some((name) => found.has(name)),
+      )
     if ("imports" in when)
       return Effect.map(this.imports, (paths) => paths.has(when.imports))
     return Effect.map(

@@ -70,6 +70,7 @@ Use the `tanstack-query` skill for query and mutation changes in this file.
 | --- | --- |
 | `when: { imports: react-hook-form }` | Bun's import scanner finds that exact module in the file. Comments, plain strings and type-only imports don't count. |
 | `when: { dependency: better-result }` | The nearest `package.json` declares the package as a regular, dev, optional or peer dependency. |
+| `when: { syntax: [schema-regex, dynamic-regex] }` | At least one named check matches JavaScript or TypeScript syntax, including JSX and TSX. |
 | `when: shadcn` | `components.json` exists in that package, or at the checkout root if there's no package manifest. |
 | `when: next-cache-components` | The package declares Next.js 16.3+ and `next.config.js`, `.mjs` or `.ts` contains a literal `cacheComponents: true`. |
 
@@ -77,6 +78,32 @@ Manifest lookup stops at the checkout root. The Next.js check prefers the
 package's local `node_modules/next/package.json` over the declared version.
 It doesn't follow symlinks or execute configuration files. Dynamic values,
 hoisted installs and complex version ranges can need a project-specific rule.
+
+## Match code instead of text
+
+Use `when.syntax` to add a reminder without blocking an edit. The included
+`regex.md` rule uses all five checks. A regex literal alone doesn't trigger it.
+
+| Check | Example |
+| --- | --- |
+| `serialized-data-match` | `expect(JSON.stringify(data)).not.toMatch(/secret/)` |
+| `schema-regex` | `z.string().regex(/abc/)` with `z` imported from Zod |
+| `dynamic-regex` | `new RegExp(userInput)` |
+| `manual-tokenization` | `text.split(/\s+/).filter(Boolean)` |
+| `rendered-text-match` | `buildSystemPrompt().replace(/header/, "")` |
+
+The plugin loads Oxc only when a matching path has a pending syntax rule.
+It parses each file once per tool call and follows simple local `const`
+bindings. It doesn't resolve types or follow imports into other files.
+Only the rule text and its includes go into the session, never matched code.
+Once the session has that guidance, the plugin skips the rule.
+
+Reads and new files check the whole file. On a modified file, the plugin
+looks for added text in the matching expression or a referenced value.
+It skips syntax checks if the diff is missing or unusable, the file doesn't
+parse, or the file exceeds 512 KiB. It also skips `*.generated.*` files
+and the `generated`, `vendor` and `node_modules` directories. Other rules
+still apply.
 
 ## Included rules
 

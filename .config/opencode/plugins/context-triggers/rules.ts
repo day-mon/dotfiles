@@ -1,6 +1,6 @@
-import * as Bun from "bun"
 import { realpath } from "node:fs/promises"
 import { isAbsolute, join, relative, resolve, sep } from "node:path"
+import * as Bun from "bun"
 import { Effect, Option, Schema } from "effect"
 import { type Condition, FileConditions } from "./conditions"
 import { type Instruction, SkillReferences } from "./references"
@@ -19,13 +19,18 @@ interface Rule {
 }
 
 type Source = "global" | "project"
+export type FileChange = typeof ContextRules.FILE_CHANGE.Type
 
 export class ContextRules {
   private static readonly READ = Schema.Struct({ path: Schema.NonEmptyString })
+  static readonly FILE_CHANGE = Schema.Struct({
+    file: Schema.NonEmptyString,
+    status: Schema.Literals(["added", "modified", "deleted"]),
+    patch: Schema.optionalKey(Schema.String),
+    more: Schema.optionalKey(Schema.Boolean),
+  })
   private static readonly PATCH = Schema.Struct({
-    files: Schema.Array(
-      Schema.Struct({ file: Schema.NonEmptyString, status: Schema.String }),
-    ),
+    files: Schema.Array(this.FILE_CHANGE),
   })
   private static readonly HEADER = Schema.Struct({
     paths: Schema.NonEmptyArray(
@@ -159,6 +164,18 @@ export class ContextRules {
     )
   }
 
+  pending(active: ReadonlyMap<string, Schema.Json>): ContextRules {
+    if (!active.size) return this
+    const needed = (entry: Instruction | undefined) =>
+      entry && active.get(entry.key) !== entry.value
+    const rules = this.rules.filter(
+      (rule) =>
+        needed(rule.instruction) ||
+        rule.include.some((name) => needed(this.references.get(name))),
+    )
+    return new ContextRules(this.workspace, rules, this.references)
+  }
+
   private compose(rules: Rule[]): Instruction[] {
     const instructions = new Set<Instruction>()
     for (const rule of rules) {
@@ -173,21 +190,28 @@ export class ContextRules {
 
   forPatch(metadata: unknown): Effect.Effect<Instruction[]> {
     const patch = Schema.decodeUnknownOption(ContextRules.PATCH)(metadata)
-    if (Option.isNone(patch)) return Effect.succeed([])
-    const paths = new Set(
+    if (!this.rules.length || Option.isNone(patch)) return Effect.succeed([])
+    const files = new Map(
       patch.value.files
         .filter(({ status }) => status !== "deleted")
-        .map(({ file }) => file),
+        .map((change) => [change.file, change]),
     )
-    return Effect.forEach(paths, (path) => this.forRead({ path })).pipe(
-      Effect.map((groups) => [...new Set(groups.flat())]),
-    )
+    return Effect.forEach(files.values(), (change) =>
+      this.forFile(change.file, change),
+    ).pipe(Effect.map((groups) => [...new Set(groups.flat())]))
   }
 
   forRead(input: unknown): Effect.Effect<Instruction[]> {
     const read = Schema.decodeUnknownOption(ContextRules.READ)(input)
     if (!this.rules.length || Option.isNone(read)) return Effect.succeed([])
-    const path = resolve(this.workspace.directory, read.value.path)
+    return this.forFile(read.value.path, null)
+  }
+
+  private forFile(
+    file: string,
+    change: FileChange | null,
+  ): Effect.Effect<Instruction[]> {
+    const path = resolve(this.workspace.directory, file)
     return Effect.gen({ self: this }, function* () {
       const target = yield* Effect.tryPromise(() => realpath(path))
       const name = relative(this.workspace.project, target)
@@ -199,10 +223,12 @@ export class ContextRules {
       if (!matches.length) return []
       const stat = yield* Effect.tryPromise(() => Bun.file(target).stat())
       if (!stat.isFile()) return []
-      const conditions = yield* FileConditions.create(
-        this.workspace.project,
+      const conditions = yield* FileConditions.create({
+        project: this.workspace.project,
         target,
-      )
+        size: stat.size,
+        change,
+      })
       return yield* Effect.filter(matches, (rule) =>
         conditions.matches(rule.when),
       )

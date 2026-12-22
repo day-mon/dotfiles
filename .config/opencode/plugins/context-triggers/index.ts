@@ -20,13 +20,13 @@ export default Plugin.define({
         if (event.status !== "completed") return Effect.void
         if (event.tool !== "read" && event.tool !== "patch") return Effect.void
         return Effect.gen(function* () {
-          const matches = yield* event.tool === "read"
-            ? rules.forRead(event.input)
-            : rules.forPatch(event.result.metadata)
-          if (!matches.length) return
           const { sessionID } = event
           const current = yield* entries.list({ sessionID })
           const active = new Map(current.map(({ key, value }) => [key, value]))
+          const pending = rules.pending(active)
+          const matches = yield* event.tool === "read"
+            ? pending.forRead(event.input)
+            : pending.forPatch(event.result.metadata)
           for (const { key, value } of matches) {
             if (active.get(key) === value) continue
             yield* entries
