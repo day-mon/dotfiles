@@ -23,6 +23,31 @@ next model request. Reading a second matching file doesn't add another copy.
 After changing rules, run `/reload` and read a matching file again. Start a
 new session to discard previously attached instructions.
 
+## Reuse a skill reference
+
+List Markdown sources in `include` instead of copying the guidance. You can
+omit the rule body or add a short note after the closing `---`.
+
+```markdown
+---
+paths:
+  - "**/*.{test,spec}.tsx"
+include:
+  - coding-standards/references/testing.md
+  - coding-standards/references/testing-vitest.md
+---
+```
+
+Both global and trusted project rules resolve includes from your global
+`~/.config/opencode/skills/` directory. Use `skill-name/SKILL.md` or
+`skill-name/references/file.md`. The plugin includes the Markdown body,
+not the YAML metadata. It doesn't run the skill or expand nested includes.
+Rules that share a reference share one session entry.
+
+An unsafe path or invalid header disables that rule. Missing, empty or linked
+references are skipped without dropping the rest of the rule. Run `/reload`
+after editing a reference.
+
 ## Trust a checkout
 
 1. Run `pwd -P` at the checkout root.

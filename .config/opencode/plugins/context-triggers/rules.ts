@@ -2,6 +2,7 @@ import * as Bun from "bun"
 import { realpath } from "node:fs/promises"
 import { isAbsolute, join, relative, resolve, sep } from "node:path"
 import { Effect, Option, Schema } from "effect"
+import { type Instruction, SkillReferences } from "./references"
 
 interface Workspace {
   directory: string
@@ -9,14 +10,10 @@ interface Workspace {
   globalRules: string
 }
 
-interface Instruction {
-  key: string
-  value: string
-}
-
 interface Rule {
   patterns: Bun.Glob[]
-  instruction: Instruction
+  include: readonly string[]
+  instruction?: Instruction
 }
 
 type Source = "global" | "project"
@@ -30,6 +27,7 @@ export class ContextRules {
         Schema.isPattern(/^[^!/]/),
       ),
     ),
+    include: Schema.optionalKey(Schema.NonEmptyArray(SkillReferences.PATH)),
   })
   private static readonly TRUST = Schema.fromJsonString(
     Schema.Array(Schema.NonEmptyString),
@@ -41,6 +39,7 @@ export class ContextRules {
   private constructor(
     private readonly workspace: Workspace,
     private readonly rules: Rule[],
+    private readonly references: ReadonlyMap<string, Instruction>,
   ) {}
 
   static load(workspace: Workspace): Effect.Effect<ContextRules> {
@@ -51,10 +50,15 @@ export class ContextRules {
         trusted ? this.discover(local, "project") : Effect.succeed([]),
       ),
     ]).pipe(
-      Effect.map(
-        ([global, project]) =>
-          new ContextRules(workspace, [...global, ...project]),
-      ),
+      Effect.flatMap(([global, project]) => {
+        const rules = [...global, ...project]
+        const names = new Set(rules.flatMap((rule) => rule.include))
+        return SkillReferences.load(workspace.globalRules, names).pipe(
+          Effect.map(
+            (references) => new ContextRules(workspace, rules, references),
+          ),
+        )
+      }),
     )
   }
 
@@ -111,22 +115,28 @@ export class ContextRules {
   }
 
   private static readRule(path: string, key: string): Effect.Effect<Rule[]> {
-    const decode = Schema.decodeUnknownEffect(this.HEADER)
+    const decode = Schema.decodeUnknownEffect(this.HEADER, {
+      onExcessProperty: "error",
+    })
     return Effect.gen(function* () {
       const file = Bun.file(path)
       const text = yield* Effect.tryPromise(() => file.text())
       const match =
-        /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*\r?\n([\s\S]*)$/.exec(text)
+        /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)([\s\S]*)$/.exec(
+          text,
+        )
       const header = match?.[1]
       const value = match?.[2]?.trim()
-      if (!header || !value)
-        return yield* Effect.fail("missing_frontmatter_or_body")
+      if (!header) return yield* Effect.fail("missing_frontmatter")
       const metadata = yield* Effect.try(() => Bun.YAML.parse(header))
-      const { paths } = yield* decode(metadata)
+      const { paths, include = [] } = yield* decode(metadata)
+      if (!value && !include.length) return yield* Effect.fail("empty_rule")
       const patterns = yield* Effect.try(() =>
         paths.map((pattern) => new Bun.Glob(pattern)),
       )
-      return [{ patterns, instruction: { key, value } }]
+      return [
+        { patterns, include, instruction: value ? { key, value } : undefined },
+      ]
     }).pipe(
       Effect.catch(() =>
         Effect.logWarning("context_triggers.invalid_rule", { key }).pipe(
@@ -134,6 +144,18 @@ export class ContextRules {
         ),
       ),
     )
+  }
+
+  private compose(rules: Rule[]): Instruction[] {
+    const instructions = new Set<Instruction>()
+    for (const rule of rules) {
+      for (const name of rule.include) {
+        const reference = this.references.get(name)
+        if (reference) instructions.add(reference)
+      }
+      if (rule.instruction) instructions.add(rule.instruction)
+    }
+    return [...instructions]
   }
 
   forRead(input: unknown): Effect.Effect<Instruction[]> {
@@ -150,8 +172,9 @@ export class ContextRules {
       )
       if (!matches.length) return []
       const stat = yield* Effect.tryPromise(() => Bun.file(target).stat())
-      return stat.isFile() ? matches.map(({ instruction }) => instruction) : []
+      return stat.isFile() ? matches : []
     }).pipe(
+      Effect.map((rules) => this.compose(rules)),
       Effect.catch((error) =>
         ContextRules.MISSING(error.cause)
           ? Effect.succeed([])

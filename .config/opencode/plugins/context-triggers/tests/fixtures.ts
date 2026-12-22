@@ -14,10 +14,19 @@ export const test = base.extend(
     const project = join(root, "checkout")
     const directory = join(project, "web")
     const globalRules = join(root, "config", "rules")
+    const skills = join(root, "config", "skills")
     const projectRules = join(project, ".opencode", "rules")
     const trust = join(globalRules, "private", "trusted-projects.json")
     const target = join(directory, "page.test.tsx")
     await Bun.write(target, "export {}")
-    return { project, directory, globalRules, projectRules, trust, target }
+    return {
+      project,
+      directory,
+      globalRules,
+      projectRules,
+      trust,
+      target,
+      skills,
+    }
   },
 )
