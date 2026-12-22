@@ -81,6 +81,39 @@ test("the first TypeScript read covers later Python edits without suppressing th
   ])
 })
 
+test("JSX in a .js file still loads the matching package guidance", async ({
+  standards,
+}) => {
+  const matches = await standards(
+    "Form.js",
+    `import { useForm } from "react-hook-form"
+     import { useQuery } from "@tanstack/react-query"
+     export const Form = () => <form />`,
+  )
+  const reminders = matches.filter(({ value }) => !value.startsWith("# "))
+  expect(reminders.map(({ value }) => value)).toStrictEqual([
+    expect.stringContaining("`react-hook-form`"),
+    expect.stringContaining("`tanstack-query`"),
+  ])
+})
+
+test.for(["ts", "cts", "mts"])(
+  "scans generic arrows and ignores type-only imports in .%s",
+  async (extension, { standards }) => {
+    const matches = await standards(
+      `api.${extension}`,
+      `import { useQuery } from "@tanstack/react-query"
+       import type { Field } from "react-hook-form"
+       export const identity = <T>(value: T) => value`,
+    )
+    const reminders = matches.filter(({ value }) => !value.startsWith("# "))
+    expect(reminders.map(({ value }) => value)).toStrictEqual([
+      expect.stringContaining("`tanstack-query`"),
+      expect.stringContaining("Assign function and constructor results"),
+    ])
+  },
+)
+
 test("package guidance composes with the language preferences", async ({
   workspace,
   standards,

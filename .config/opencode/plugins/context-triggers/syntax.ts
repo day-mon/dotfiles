@@ -118,6 +118,10 @@ export class SyntaxMatcher {
 
   constructor(private readonly file: ScanFile) {}
 
+  static languageOf(path: string): Language | undefined {
+    return this.LANGUAGES.get(extname(path))
+  }
+
   scan(): Effect.Effect<ReadonlySet<Signal>> {
     return Effect.tryPromise(() => this.inspect()).pipe(
       Effect.orElseSucceed(() => new Set<Signal>()),
@@ -139,12 +143,11 @@ export class SyntaxMatcher {
     if (
       size > SyntaxMatcher.MAX_BYTES ||
       SyntaxMatcher.EXCLUDED.match(path) ||
-      change?.more ||
-      (change && change.status !== "added" && !change.patch)
+      (change?.status === "modified" && (change.more || !change.patch))
     )
       return new Set()
 
-    const language = SyntaxMatcher.LANGUAGES.get(extname(path))
+    const language = SyntaxMatcher.languageOf(path)
     if (!language) return new Set()
     const rules = signals.filter((rule) =>
       Arr.ensure(rule.language).includes(language),

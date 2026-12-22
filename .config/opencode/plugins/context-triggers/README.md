@@ -82,7 +82,7 @@ Use the `tanstack-query` skill for query and mutation changes in this file.
 
 | Condition | What the plugin checks |
 | --- | --- |
-| `when: { imports: react-hook-form }` | Bun's import scanner finds that exact module in the file. Comments, plain strings and type-only imports don't count. |
+| `when: { imports: react-hook-form }` | Bun's import scanner finds the module in JavaScript or TypeScript, including JSX in `.js` files. Comments, plain strings and type-only imports don't count. |
 | `when: { dependency: better-result }` | The nearest `package.json` declares the package as a regular, dev, optional or peer dependency. |
 | `when.syntax` | At least one ast-grep pattern matches Python, JavaScript or TypeScript code and passes its capture checks. |
 | `when: shadcn` | `components.json` exists in that package, or at the checkout root if there's no package manifest. |
@@ -159,6 +159,11 @@ The second pattern adds `re.findall` without a plugin change.
   checks its expression directly or follows one prior, unconditional
   assignment to the name. It skips ambiguous or reassigned names.
 
+The [shipped regex rule](../../rules/regex.md) also accepts search flags
+and JSON options. It uses `strictness: relaxed` with `$$$FLAGS` and
+`$$$OPTIONS` so both argument lists can be empty. `ignoreEdits` skips
+patches that change only those arguments.
+
 ### JavaScript and TypeScript
 
 This rule matches both `client.send(encode(data))` and
@@ -205,10 +210,12 @@ When copying a single entry, replace `*regex` with those alternatives.
 
 ### Reads and patches
 
-Reads and new files check the whole file. On a modified file, the plugin
-looks for added text in the matching expression or a referenced value.
-It skips syntax checks if the diff is missing or unusable, the file doesn't
-parse, or the file exceeds 512 KiB. It also skips `*.generated.*` files
+Reads and new files check the whole file, even if OpenCode truncates the
+preview of a new file. On a modified file, the plugin looks for added text
+in the matching expression or a referenced value. It skips that check when
+the diff is missing, truncated or unusable.
+
+Syntax checks skip files that don't parse or exceed 512 KiB, `*.generated.*` files
 and the `generated`, `vendor` and `node_modules` directories. Other rules
 still apply.
 

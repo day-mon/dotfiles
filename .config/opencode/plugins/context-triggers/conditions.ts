@@ -84,10 +84,13 @@ export class FileConditions {
 
   private static scanImports(target: string): Effect.Effect<Set<string>> {
     return Effect.tryPromise(async () => {
+      const language = SyntaxMatcher.languageOf(target)
+      if (language !== "typescript" && language !== "javascript")
+        return new Set<string>()
       const code = await Bun.file(target).text()
-      const scanner = new Bun.Transpiler({
-        loader: target.endsWith("x") ? "tsx" : "ts",
-      })
+      const typescript = target.endsWith(".tsx") ? "tsx" : "ts"
+      const loader = language === "javascript" ? "jsx" : typescript
+      const scanner = new Bun.Transpiler({ loader })
       return new Set(scanner.scanImports(code).map(({ path }) => path))
     }).pipe(Effect.orElseSucceed(() => new Set<string>()))
   }

@@ -5,11 +5,15 @@ when:
   syntax:
     - language: python
       imports: [re, json]
+      strictness: relaxed
       patterns:
-        - 're.search($PATTERN, $TEXT)'
-        - 're.findall($PATTERN, $TEXT)'
+        - 're.search($PATTERN, $TEXT, $$$FLAGS)'
+        - 're.findall($PATTERN, $TEXT, $$$FLAGS)'
+      ignoreEdits: [FLAGS, OPTIONS]
       resolves:
-        TEXT: 'json.dumps($DATA)'
+        TEXT:
+          strictness: relaxed
+          patterns: ['json.dumps($DATA, $$$OPTIONS)']
 
     # Searching serialized data
     - language: [javascript, typescript]

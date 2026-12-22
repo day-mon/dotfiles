@@ -406,6 +406,25 @@ test("a shared reminder is deduplicated across files and later reads in the same
   ).resolves.toStrictEqual(matches)
 })
 
+test("a truncated preview still checks new files but never scans an entire modified file", async ({
+  workspace,
+  reminder,
+}) => {
+  const file = workspace.target
+  await Bun.write(file, "new RegExp(input)")
+  const preview = { file, more: true, patch: "..." }
+  const added = await Effect.runPromise(
+    reminder.forPatch({ files: [{ ...preview, status: "added" }] }),
+  )
+  const modified = await Effect.runPromise(
+    reminder.forPatch({ files: [{ ...preview, status: "modified" }] }),
+  )
+  expect(added.map(({ value }) => value)).toStrictEqual([
+    expect.stringContaining("Does this require regex?"),
+  ])
+  expect(modified).toStrictEqual([])
+})
+
 test("missing, truncated, or malformed diffs don't turn a patch into a whole-file scan", async ({
   workspace,
 }) => {
@@ -443,6 +462,9 @@ test("missing, truncated, or malformed diffs don't turn a patch into a whole-fil
 
 test.for([
   "import re, json\nre.search(pattern, json.dumps(data))",
+  "import re, json\nre.search(p, json.dumps(data, sort_keys=True))",
+  "import re, json\nre.search(p, json.dumps(data), re.I)",
+  "import re, json\npayload = json.dumps(data, indent=2, sort_keys=True)\nre.findall(p, payload, flags=re.I)",
   "import json\nimport re\nre.findall(pattern, json.dumps(data))",
   "import re, json\ndef other(re): pass\nre.search(p, json.dumps(data))",
   `import json, re
@@ -466,6 +488,8 @@ test.for([
   `example = "re.search(p, json.dumps(data))"`,
   "client.search(p, json.dumps(data))",
   "re.search(p, text)",
+  "re.search(p, text, json.dumps(other))",
+  "re.findall(p, serializer.dumps(data, indent=2), flags=re.I)",
   "re.search(p, serializer.dumps(data))",
   "def check(re):\n    return re.search(p, json.dumps(data))",
   "def check(json: object):\n    return re.search(p, json.dumps(data))",
@@ -488,6 +512,26 @@ test.for([
     Effect.runPromise(reminder.forRead({ path })),
   ).resolves.toStrictEqual([])
 })
+
+test.for([
+  { before: "indent=2", after: "indent=4", expected: 0 },
+  { before: "flags=re.I", after: "flags=re.M", expected: 0 },
+  { before: "json.dumps(data", after: "json.dumps(items", expected: 1 },
+])(
+  "Python patch relevance for $before",
+  async ({ before, after, expected }, { workspace, reminder }) => {
+    const file = join(workspace.directory, "check.py")
+    const original =
+      "import re, json\ntext = json.dumps(data, indent=2)\nre.search(p, text, flags=re.I)\n"
+    const source = original.replace(before, after)
+    await Bun.write(file, source)
+    const patch = createPatch(file, original, source)
+    const matches = await Effect.runPromise(
+      reminder.forPatch({ files: [{ file, status: "modified", patch }] }),
+    )
+    expect(matches).toHaveLength(expected)
+  },
+)
 
 test("Python and JavaScript share the shipped reminder across a patch and later reads", async ({
   workspace,
