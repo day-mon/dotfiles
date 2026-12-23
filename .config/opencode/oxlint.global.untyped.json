@@ -7,6 +7,16 @@
     "promise",
     "vitest"
   ],
+  "jsPlugins": [
+    {
+      "name": "day-mon",
+      "specifier": "/Users/dmontague/.projects/day-mon/coding-standards/dist/plugin.js"
+    },
+    {
+      "name": "day-mon-result",
+      "specifier": "/Users/dmontague/.projects/day-mon/coding-standards/dist/result-plugin.js"
+    }
+  ],
   "categories": {
     "correctness": "error",
     "suspicious": "warn"
@@ -98,6 +108,25 @@
         "name": "fetch",
         "message": "Use ky for HTTP requests."
       }
-    ]
+    ],
+    "day-mon/no-manual-error-serialization": "error",
+    "day-mon/no-regex-on-serialized-json": "error",
+    "day-mon/no-placeholder-arguments": "error",
+    "day-mon/name-call-result": "error",
+    "day-mon/named-options": "error",
+    "day-mon/no-class-name-self-reference": "error",
+    "day-mon/no-interpolated-log-message": "error",
+    "day-mon/no-catch": "error",
+    "day-mon/no-iife": "error",
+    "day-mon/no-inline-object-assertion": "error",
+    "day-mon-result/no-throw-in-result-callback": "error",
+    "day-mon-result/no-truthy-result": "error",
+    "day-mon-result/no-error-message-matching": "error",
+    "day-mon-result/no-silent-fallback": "error",
+    "day-mon-result/no-result-error-forwarding": "error",
+    "day-mon-result/tagged-error-placement": "error",
+    "day-mon-result/no-error-subclass": "error",
+    "day-mon-result/no-throw-result-error": "error",
+    "day-mon-result/no-unwrap": "error"
   }
 }

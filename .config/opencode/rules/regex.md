@@ -15,32 +15,6 @@ when:
           strictness: relaxed
           patterns: ['json.dumps($DATA, $$$OPTIONS)']
 
-    # Searching serialized data
-    - language: [javascript, typescript]
-      strictness: relaxed
-      patterns:
-        - '$PATTERN.test($DATA, $$$REST)'
-        - '$PATTERN?.test($DATA, $$$REST)'
-        - '$PATTERN.exec($DATA, $$$REST)'
-        - '$PATTERN?.exec($DATA, $$$REST)'
-        - '$DATA.match($PATTERN, $$$REST)'
-        - '$DATA?.match($PATTERN, $$$REST)'
-        - '$DATA.matchAll($PATTERN, $$$REST)'
-        - '$DATA?.matchAll($PATTERN, $$$REST)'
-        - '$DATA.search($PATTERN, $$$REST)'
-        - '$DATA?.search($PATTERN, $$$REST)'
-        - 'expect($DATA, $$$MESSAGE).toMatch($PATTERN, $$$REST)'
-        - 'expect($DATA, $$$MESSAGE).not.toMatch($PATTERN, $$$REST)'
-      ignoreEdits: [MESSAGE, REST]
-      resolves:
-        DATA:
-          patterns: ['JSON.stringify($$$)', 'JSON?.stringify($$$)']
-          globals: [JSON]
-        PATTERN: &regex
-          - kind: regex
-          - patterns: ['RegExp($$$)', 'RegExp?.($$$)', 'new RegExp($$$)']
-            globals: [RegExp]
-
     # Schema validation
     - language: [javascript, typescript]
       strictness: relaxed
@@ -50,7 +24,10 @@ when:
       ignoreEdits: [OPTIONS]
       resolves:
         SCHEMA: { from: [zod, zod/v3, zod/v4] }
-        PATTERN: *regex
+        PATTERN: &regex
+          - kind: regex
+          - patterns: ['RegExp($$$)', 'RegExp?.($$$)', 'new RegExp($$$)']
+            globals: [RegExp]
 
     # Constructing a pattern from a runtime value
     - language: [javascript, typescript]
