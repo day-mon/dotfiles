@@ -10,16 +10,20 @@
     { "action": "*post_message*", "resource": "*", "effect": "deny" },
   ],
   "agent": {
-    "general": {
-      "prompt": "{file:./prompts/i-have-adhd.md}",
-      "temperature": 0,
-    },
     "build": {
       "prompt": "{file:./prompts/i-have-adhd.md}",
       "temperature": 0,
     },
   },
   "agents": {
+    "general": {
+      "model": "wandb/deepseek-ai/DeepSeek-V4.1-Flash-1214",
+      "system": "{file:./prompts/i-have-adhd.md}",
+      "request": { "body": { "temperature": 0 } }
+    },
+    "explore": {
+      "model": "wandb/deepseek-ai/DeepSeek-V4.1-Flash-1214"
+    },
     "plan": {
       "disabled": true
     },
@@ -312,7 +316,8 @@
     },
   },
   "experimental": {
-    "mcp_apps": true
+    "mcp_apps": true,
+    "subagent_depth": 1
   },
   "plugins": [],
 }

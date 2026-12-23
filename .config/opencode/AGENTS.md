@@ -1,5 +1,15 @@
 # Global Agent Instructions
 
+## Subagent delegation
+
+Use DeepSeek Flash subagents by default where the project permits it. If approval is unclear, keep the work in the primary session.
+
+- Use `explore` for read-only searches and research. Use `general` for scoped implementation, tests, failure investigation, and independent reviews.
+- Keep planning, architecture decisions, debugging that requires full context, integration, and final review in the primary session. Handle small tasks directly.
+- Run independent tasks in parallel. Start with up to five subagents. Assign each a clear scope and acceptance criteria. Do not let concurrent subagents edit the same files.
+- Require evidence such as file references, test results, or screenshots. Check each diff against the acceptance criteria. Send corrections to the same subagent.
+- If you are a subagent, do not delegate further.
+
 ## Python scripts
 
 Use `uv` for ad hoc Python scripts and dependency-backed one-offs. Prefer
