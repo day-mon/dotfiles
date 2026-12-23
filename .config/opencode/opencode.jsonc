@@ -17,12 +17,12 @@
   },
   "agents": {
     "general": {
-      "model": "wandb/deepseek-ai/DeepSeek-V4.1-Flash-1214",
+      "model": "wandb/deepseek-ai/DeepSeek-V4.1-Flash-1214#max",
       "system": "{file:./prompts/i-have-adhd.md}",
       "request": { "body": { "temperature": 0 } }
     },
     "explore": {
-      "model": "wandb/deepseek-ai/DeepSeek-V4.1-Flash-1214"
+      "model": "wandb/deepseek-ai/DeepSeek-V4.1-Flash-1214#max"
     },
     "plan": {
       "disabled": true
