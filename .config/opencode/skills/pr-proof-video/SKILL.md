@@ -44,7 +44,7 @@ Each rule comes from a run that failed without it.
 
 ## Time budget
 
-About 15 minutes to adapt the templates for a new change, about 3 minutes per run, and one user action: a single SSO login. If a run fails twice on the same step, stop and test the premise (`principle-attack-the-premise`) before a third attempt.
+About 15 minutes to adapt the templates for a new change, about 3 minutes per run, and one user action: a single SSO login. If a run fails twice on the same step, stop and test the premise before a third attempt.
 
 ## Files
 

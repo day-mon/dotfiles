@@ -30,7 +30,7 @@ Run `references/synthesizer.md` with each reviewer's full output inlined where m
 
 ## 4. Structural enforcement check
 
-Move any Accepted item that a lint, script, metadata flag, or runtime check would enforce more reliably to Backlog, tagged for `correct`. See `principle-encode-lessons-in-structure`.
+Move any Accepted item that a lint, script, metadata flag, or runtime check would enforce more reliably to Backlog, tagged for `correct`.
 
 ## 5. Apply
 
@@ -38,11 +38,10 @@ Present the full Accepted / Rejected / Backlog output and wait for explicit appr
 
 For each approved row:
 
-- Find the rule's owner in the `damon-mode` hub and edit that file only. Never add a second copy of a rule.
+- Find the owning skill or reference file and edit that file only. Never add a second copy of a rule.
 - Trivial edit (a bullet, a tightened sentence, a stale fact): do it directly.
 - Substantive edit or new skill: follow the `skill-creator` skill.
 - `tune description: <skill path>`: rewrite the description so it triggers on the missed case.
-- Run `uv run damon-mode/scripts/check_skills.py` from the skills root before declaring done.
 
 ## 6. Summarize
 
