@@ -18,3 +18,4 @@ secrets
 .config/opencode/rules/private/
 .config/jj/repos/
 .config/jj/workspaces/
+.config/opencode/service.json
