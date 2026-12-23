@@ -48,6 +48,7 @@ EntryPoint
 ```
 
 - Show the full chain from entry point to leaf dependencies
+- Cite `file:line` for each existing call. For flow changes, show before and after stacks and mark the edit points.
 - Group by layer (handler, service, repository, util, external)
 - Note async boundaries, transactions, and error handling points
 - If there are test paths, show them as a separate "Test" graph

@@ -14,12 +14,11 @@ export interface GuardResult {
 const GREP_MESSAGE =
   "Blocked: bare `grep` is disabled. Use `rg` (ripgrep) or the built-in grep tool instead. " +
   '`rg` is recursive by default and respects .gitignore: `rg -n "pattern" path`, `rg -g \'*.ts\' "pattern"`. ' +
-  "Never pass `-r` to `rg` (it means --replace). Need GNU grep? Call `/usr/bin/grep` directly."
+  "Use `rg --hidden` for hidden files or `rg -uu` for hidden and ignored files."
 
 const FIND_MESSAGE =
   "Blocked: bare `find` is disabled. Use `fd` or the built-in glob tool instead. " +
-  "Examples: `fd -t f`, `fd -e ts`, `fd -g '*.json' path`. Add `-H -I` to include hidden and ignored files. " +
-  "Need GNU find? Call `/usr/bin/find` directly."
+  "Examples: `fd -t f`, `fd -e ts`, `fd -g '*.json' path`. Add `-H -I` to include hidden and ignored files."
 
 const RG_REPLACE_MESSAGE =
   "Blocked: `rg -r` means --replace, not recursive. ripgrep is recursive by default. " +

@@ -6,4 +6,5 @@ paths:
   - "**/use[A-Z]*.{ts,js}"
 include:
   - coding-standards/references/react.md
+  - coding-standards/references/react-doctor.md
 ---

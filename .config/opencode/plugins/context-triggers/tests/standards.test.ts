@@ -7,10 +7,16 @@ import { test } from "./fixtures"
 test.for([
   {
     path: "UserCard.test.tsx",
-    expected: ["TypeScript", "React", "Testing", "Vitest"],
+    expected: ["TypeScript", "React", "Testing", "Vitest", "React Doctor"],
   },
-  { path: "web/hooks/use-user.ts", expected: ["TypeScript", "React"] },
-  { path: "lib/useSearch.ts", expected: ["TypeScript", "React"] },
+  {
+    path: "web/hooks/use-user.ts",
+    expected: ["TypeScript", "React", "React Doctor"],
+  },
+  {
+    path: "lib/useSearch.ts",
+    expected: ["TypeScript", "React", "React Doctor"],
+  },
   { path: "lib/parse.ts", expected: ["TypeScript"] },
   {
     path: "lib/tests/fixtures.ts",
@@ -37,6 +43,26 @@ test.for([
 test("a plain README does not activate source rules", async ({ standards }) => {
   await expect(standards("README.md", "Hello")).resolves.toStrictEqual([])
 })
+
+test.for([
+  { path: "app/api/items/route.ts", dependencies: { next: "^16.0.0" } },
+  { path: "src/main.js", dependencies: { react: "^19.0.0" } },
+])(
+  "$path gets React Doctor without the component guide or a fixed path",
+  async ({ path, dependencies }, { workspace, standards }) => {
+    await Bun.write(
+      join(workspace.project, "package.json"),
+      JSON.stringify({ dependencies }),
+    )
+    const matches = await standards(path, "")
+    const guides = matches.map(({ value }) => value)
+    expect(guides).toContainEqual(
+      expect.stringContaining("react-doctor@latest"),
+    )
+    expect(guides).not.toContainEqual(expect.stringContaining("cd web"))
+    expect(guides).not.toContainEqual(expect.stringContaining("# React\n"))
+  },
+)
 
 test.for(["tickets.ts", "app.tsx", "worker.mts", "lib.cts", "tickets.py"])(
   "loads the naming preference on the first read of an empty $0 file",
@@ -143,6 +169,7 @@ test("package guidance composes with the language preferences", async ({
     "# Coding standards",
     "# TypeScript",
     "# better-result",
+    "# React Doctor",
     "# Next.js Cache Components",
     "# React",
   ])
