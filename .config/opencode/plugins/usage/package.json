@@ -1,20 +1,29 @@
 {
   "name": "opencode-usage",
-  "version": "0.1.0",
+  "version": "0.6.1",
+  "exports": { ".": "./server/index.ts", "./gui-experimental": "./plugin.toml" },
+  "peerDependencies": { "effect": "^4.1.0" },
   "private": true,
   "type": "module",
-  "imports": {
-    "#gui/*": "./gui/*.ts"
-  },
   "scripts": {
+    "lint": "oxlint --type-aware --max-warnings 0 gui server contracts scripts tests oxlint.config.mts",
     "test": "bun --bun vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p server --noEmit",
+    "refresh-models-dev": "bun scripts/refresh-models-dev.ts"
   },
   "devDependencies": {
-    "@opencode/client": "2.6.6",
+    "@day-mon/oxlint-config": "1.0.1",
     "@opencode/plugin": "2.6.6",
+    "@types/bun": "1.4.5",
+    "effect": "4.1.0",
     "fishery": "2.2.3",
+    "oxlint": "1.99.0",
+    "tsrs": "7.1.0",
     "typescript": "7.1.2",
     "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "@opencode/client": "2.6.6",
+    "@effect/sql-sqlite-bun": "4.1.0"
   }
 }

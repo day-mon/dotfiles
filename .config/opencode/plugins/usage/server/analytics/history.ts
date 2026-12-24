@@ -2,10 +2,13 @@ import type { SessionStatsInfo } from "@opencode/client"
 
 export type Period = "7d" | "30d" | "12w" | "all"
 type Range = SessionStatsInfo["range"]
-type Query = { from?: number; to: number }
+interface Query {
+  from?: number
+  to: number
+}
 type Stats = Pick<SessionStatsInfo, "activity" | "models" | "range">
 type Pending = { status: "loading" } | { status: "error" }
-type Read = (path: string) => Pick<Resource<{ data: Stats }>, "status" | "json">
+type Read = (query: Query) => Promise<Stats | undefined>
 
 export interface Bucket extends Range {
   models: Stats["models"]
@@ -53,10 +56,10 @@ export class History {
     this.read = read
   }
 
-  snapshot(period: Period, now: number): Snapshot {
-    const summary = this.get(History.range(period, now))
+  async snapshot(period: Period, now: number): Promise<Snapshot> {
+    const summary = await this.get(History.range(period, now))
     if (summary.status !== "ready") return summary
-    const chart = this.series(summary.stats, period)
+    const chart = await this.series(summary.stats, period)
     // An in-flight step can finish between reads. Use one set of rows for the chart and totals.
     const models =
       chart.status === "ready"
@@ -65,46 +68,45 @@ export class History {
     return { status: "ready", models, chart }
   }
 
-  private get({
-    from,
-    to,
-  }: Query): Pending | { status: "ready"; stats: Stats } {
-    const start = from === undefined ? "" : `&from=${from}`
-    const response = this.read(
-      `/api/experimental/session/stats?tools=none&to=${to}${start}`,
-    )
-    if (response.status === "loading") return { status: "loading" }
-    const stats = response.json?.data
-    if (
-      response.status === "error" ||
-      !stats?.range ||
-      !Number.isFinite(stats.range.from) ||
-      !Number.isFinite(stats.range.to) ||
-      !Array.isArray(stats.models) ||
-      !Array.isArray(stats.activity)
-    ) {
+  private async get(
+    query: Query,
+  ): Promise<Pending | { status: "ready"; stats: Stats }> {
+    const stats = await this.read(query).catch(() => undefined)
+    if (!History.hasStats(stats)) {
       return { status: "error" }
     }
     return { status: "ready", stats }
   }
 
-  private series(stats: Stats, period: Period): Chart {
+  private static hasStats(stats: Stats | undefined): stats is Stats {
+    return (
+      !!stats?.range &&
+      Number.isFinite(stats.range.from) &&
+      Number.isFinite(stats.range.to) &&
+      Array.isArray(stats.models) &&
+      Array.isArray(stats.activity)
+    )
+  }
+
+  private async series(stats: Stats, period: Period): Promise<Chart> {
     const ranges = History.buckets(stats.range, period)
     const bars: Bucket[] = []
-    let pending = 0
-    for (const range of ranges) {
-      if (!History.hasActivity(range, stats.activity)) {
-        bars.push({ ...range, models: [] })
-        continue
-      }
-      const slice = this.get(range)
-      if (slice.status === "error") return slice
-      if (slice.status === "ready")
-        bars.push({ ...range, models: slice.stats.models })
-      if (slice.status === "loading") pending++
-      if (pending === History.MAX_PENDING) break
+    for (let i = 0; i < ranges.length; i += History.MAX_PENDING) {
+      const page = ranges.slice(i, i + History.MAX_PENDING)
+      const results = await Promise.all(
+        page.map(async (range) => {
+          if (!History.hasActivity(range, stats.activity))
+            return { ...range, models: [] }
+          const slice = await this.get(range)
+          return slice.status === "ready"
+            ? { ...range, models: slice.stats.models }
+            : null
+        }),
+      )
+      if (!results.every((result) => result !== null))
+        return { status: "error" }
+      bars.push(...results)
     }
-    if (pending) return { status: "loading" }
     return { status: "ready", bars }
   }
 

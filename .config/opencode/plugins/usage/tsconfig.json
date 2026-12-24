@@ -5,5 +5,5 @@
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true
   },
-  "include": ["gui/**/*.ts", "tests/**/*.ts"]
+  "include": ["gui/**/*.ts","contracts/**/*.ts"]
 }

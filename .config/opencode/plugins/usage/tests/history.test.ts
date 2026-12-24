@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { History } from "#gui/history"
+import { History } from "../server/analytics/history"
 import { model } from "./factories"
 
 test.for([
@@ -16,7 +16,8 @@ test.for([
     const buckets = History.buckets({ from: start, to: now }, period)
     expect(buckets).toHaveLength(bars)
     expect(buckets[0]?.from).toBe(start)
-    expect(buckets.at(-1)?.to).toBe(now)
+    const last = buckets.at(-1)
+    expect(last?.to).toBe(now)
     expect(buckets.slice(1).map((b) => b.from)).toStrictEqual(
       buckets.slice(0, -1).map((b) => b.to),
     )
@@ -31,54 +32,47 @@ test("all time preserves the first recorded instant and bounds the chart size", 
   const bars = History.buckets({ from, to }, "all")
   expect(bars.length).toBeLessThanOrEqual(31)
   expect(bars[0]?.from).toBe(from)
-  expect(bars.at(-1)?.to).toBe(to)
+  const last = bars.at(-1)
+  expect(last?.to).toBe(to)
 })
 
-test("rankings include steps that completed while the chart loaded", () => {
+test("rankings include steps that completed while the chart loaded", async () => {
   const from = Date.UTC(2026, 3, 2, 10)
   const to = from + 1000
-  const history = new History((path) => ({
-    status: "ready",
-    json: {
-      data: {
-        range: { from, to },
-        activity: [{ date: "2026-04-02", steps: 1 }],
-        models: [model.build({ steps: path.includes("&from=") ? 2 : 1 })],
-      },
-    },
+  const history = new History(async (query) => ({
+    range: { from, to },
+    activity: [{ date: "2026-04-02", steps: 1 }],
+    models: [model.build({ steps: query.from !== undefined ? 2 : 1 })],
   }))
-  expect(history.snapshot("all", to)).toMatchObject({
+  expect(await history.snapshot("all", to)).toMatchObject({
     status: "ready",
     models: [{ steps: 2 }],
     chart: { status: "ready", bars: [{ models: [{ steps: 2 }] }] },
   })
 })
 
-test("an unavailable history slice never shows a partial chart as the full total", () => {
+test("an unavailable history slice never shows a partial chart as the full total", async () => {
   const from = Date.UTC(2026, 3, 2, 10)
   const to = from + 1000
-  const history = new History((path) =>
-    path.includes("&from=")
-      ? { status: "error" }
+  const history = new History(async (query) =>
+    query.from !== undefined
+      ? undefined
       : {
-          status: "ready",
-          json: {
-            data: {
-              range: { from, to },
-              activity: [{ date: "2026-04-02", steps: 3 }],
-              models: [model.build({ steps: 3 })],
-            },
-          },
+          range: { from, to },
+          activity: [{ date: "2026-04-02", steps: 3 }],
+          models: [model.build({ steps: 3 })],
         },
   )
-  expect(history.snapshot("all", to)).toMatchObject({
+  expect(await history.snapshot("all", to)).toMatchObject({
     status: "ready",
     models: [{ steps: 3 }],
     chart: { status: "error" },
   })
 })
 
-test("a malformed response is not an empty usage report", () => {
-  const history = new History(() => ({ status: "ready" }))
-  expect(history.snapshot("7d", Date.now())).toStrictEqual({ status: "error" })
+test("a malformed response is not an empty usage report", async () => {
+  const history = new History(async () => undefined)
+  expect(await history.snapshot("7d", Date.now())).toStrictEqual({
+    status: "error",
+  })
 })

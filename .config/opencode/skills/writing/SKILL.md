@@ -9,6 +9,10 @@ Apply a consistent writing style to prose, then hand the draft back for review.
 
 ## Global rule (every style, always)
 - **Never use em dashes (—).** Use a comma, colon, parentheses, or rewrite the sentence.
+- **Never write slogans.** No antithesis ("half an answer counts as no answer"), "not X, it's Y",
+  rhythmic triples ("two pages, two nights, one gap"), dramatic fragments, or teaser setups
+  ("The result?"). Every sentence names the real thing, who acts, and what happens. Read
+  `no-slogans.md` in this skill directory before drafting.
 
 ## Pick the style
 - If the user named one (`/writing casual` or `/writing professional`), use it.

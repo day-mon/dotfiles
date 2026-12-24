@@ -1,13 +1,20 @@
 // oxlint-disable-next-line import/default -- Desktop supplies the default export at runtime.
 import ui from "@opencode/ui"
-import type { Bucket, Chart, Period, Snapshot } from "./history"
-import {
-  Usage,
-  type Metric,
-  type Ranking,
-  type Selection,
-  type Totals,
-} from "./usage"
+import type {
+  Bucket,
+  Overview,
+  Period,
+  Metric,
+  Ranking,
+  Selection,
+  TokenType,
+  Totals,
+  Summary,
+} from "../../contracts/usage"
+import type { UsageClient } from "../usage.client"
+import { Usage } from "../components/metrics"
+import { Charts } from "../components/charts"
+import { Filters as Controls } from "../components/filters"
 
 export interface Viewport {
   width: number
@@ -20,13 +27,33 @@ interface Filters extends Selection {
   selected: number | null
 }
 
-interface Column {
-  bar: Bucket
-  total: Totals
-  parts: Map<string, number>
+interface Options {
+  i18n: I18nService
+  changed: ScriptSignal
+  client: UsageClient
+}
+interface Rankings {
+  bar: Bucket | undefined
+  rows: Ranking[]
+  visible: Totals
+  leaders: Ranking[]
+}
+interface Row {
+  row: Ranking
+  index: number
+  amount: number
+  color: Color
 }
 
 export class Dashboard {
+  private static readonly TYPES = [
+    { id: "input", label: "Input" },
+    { id: "output", label: "Output" },
+    { id: "reasoning", label: "Reasoning" },
+    { id: "read", label: "Cache read" },
+    { id: "write", label: "Cache write" },
+  ] as const
+
   private static readonly COLORS: Color[] = [
     "#FF8904",
     "#4C9AFF",
@@ -37,13 +64,6 @@ export class Dashboard {
     "#DCA700",
     "#839951",
   ]
-  private static readonly HEIGHT = 128
-  private static readonly PERIODS = [
-    { id: "7d", label: "7D" },
-    { id: "30d", label: "30D" },
-    { id: "12w", label: "12W" },
-    { id: "all", label: "All" },
-  ] as const
   private filters: Filters = {
     period: "7d",
     group: "model",
@@ -56,7 +76,12 @@ export class Dashboard {
   private readonly i18n: I18nService
   private readonly changed: ScriptSignal
 
-  constructor(i18n: I18nService, changed: ScriptSignal) {
+  private readonly client: UsageClient
+  private snapshot: Overview | null = null
+  private failed = false
+  private revision = 0
+  constructor({ i18n, changed, client }: Options) {
+    this.client = client
     this.i18n = i18n
     this.changed = changed
   }
@@ -65,13 +90,21 @@ export class Dashboard {
     return this.filters.period
   }
 
-  get timestamp(): number {
-    return this.now
-  }
-
   refresh(): void {
     this.now = Date.now()
+    const version = ++this.revision
+    this.failed = false
+    this.snapshot = null
     this.update({ selected: null })
+    task.spawn(async () => {
+      const result = await this.client
+        .call("overview", { period: this.period, to: this.now })
+        .catch(() => null)
+      if (version !== this.revision) return
+      this.snapshot = result
+      this.failed = !result
+      this.changed.Fire()
+    })
   }
 
   private update(patch: Partial<Filters>): void {
@@ -79,11 +112,11 @@ export class Dashboard {
     this.changed.Fire()
   }
 
-  render(snapshot: Snapshot, viewport: Viewport): UiNode {
+  render(viewport: Viewport): UiNode {
     return ui.col({ w: "full", h: "full", scrollY: true }, [
       ui.col({ w: "full", pad: viewport.width < 400 ? 12 : 20, gap: 18 }, [
         this.header(viewport),
-        ...this.content(snapshot),
+        ...this.content(this.snapshot),
       ]),
     ])
   }
@@ -100,17 +133,9 @@ export class Dashboard {
         width >= 360 &&
           ui.text("All local projects", { size: 12, color: "text-weak" }),
       ]),
-      ui.segmented({
-        label: "History range",
-        value: this.period,
-        showLabels: true,
-        items: [...Dashboard.PERIODS],
-        onChange: ({ value }) => {
-          const period = Dashboard.PERIODS.find((item) => item.id === value)?.id
-          if (!period || period === this.period) return
-          this.now = Date.now()
-          this.update({ period, selected: null, expanded: null })
-        },
+      Controls.period(this.period, (period) => {
+        this.update({ period, selected: null, expanded: null })
+        this.refresh()
       }),
       ui.iconButton({
         icon: "refresh",
@@ -127,41 +152,62 @@ export class Dashboard {
     ])
   }
 
-  private content(snapshot: Snapshot): UiNode[] {
-    if (snapshot.status === "loading") return [this.notice("Loading usage…")]
-    if (snapshot.status === "error")
+  private content(snapshot: Overview | null): UiNode[] {
+    if (this.failed)
       return [this.retry("Could not read local OpenCode statistics.")]
-    const { chart, models } = snapshot
-    if (!models.length)
+    if (!snapshot) return [this.notice("Loading usage…")]
+    if (!snapshot.models.length)
       return [this.notice("No recorded model usage in this period.")]
-    const { group, metric, selected } = this.filters
-    const total = Usage.totals(models)
-    const leaders = Usage.rank(models, this.filters)
-    const bar =
-      chart.status === "ready"
-        ? chart.bars.find((b) => b.from === selected)
-        : undefined
-    const rows = bar ? Usage.rank(bar.models, this.filters) : leaders
-    const visible = bar ? Usage.totals(bar.models) : total
+    return this.results(snapshot)
+  }
+
+  private ranking(summary: Summary): Ranking[] {
+    const { group, metric } = this.filters
+    return Usage.sort(
+      group === "model" ? summary.models : summary.providers,
+      metric,
+    )
+  }
+  private results(snapshot: Overview): UiNode[] {
+    const { selected } = this.filters
+    const { total, bars } = snapshot
+    const leaders = this.ranking(snapshot)
+    const bar = bars?.find((b) => b.from === selected)
+    const rows = bar ? this.ranking(bar) : leaders
+    const visible = bar?.total ?? total
     return [
       this.metrics(total),
-      ui.row({ w: "full", align: "center", justify: "between" }, [
-        ui.segmented({
-          label: "Group usage by",
-          value: group,
-          showLabels: true,
-          items: [
-            { id: "model", label: "Models" },
-            { id: "provider", label: "Providers" },
-          ],
-          onChange: ({ value }) => {
-            if (value === "model" || value === "provider")
-              this.update({ group: value, expanded: null })
-          },
-        }),
-        ui.text(this.periodLabel(), { size: 12, color: "text-weak" }),
+      ...this.mix(total),
+      Controls.group({
+        ...this.filters,
+        select: (group) => this.update({ group, expanded: null }),
+      }),
+      this.chart(bars, leaders),
+      ...this.rankings({ bar, rows, visible, leaders }),
+    ]
+  }
+
+  private mix(total: Totals): UiNode[] {
+    const { metric } = this.filters
+    if (metric === "steps" || metric === "cost") return []
+    const type = this.tokenType()
+    return [
+      ui.col({ w: "full", gap: 4 }, [
+        ui.row({ w: "full", align: "center", justify: "between" }, [
+          ui.text("Token mix", { weight: "semibold", size: 13 }),
+          ui.text(type ? `Chart: ${type.label}` : "Select a type to filter", {
+            size: 12,
+            color: "text-weak",
+          }),
+        ]),
+        this.tokenBars(total, true),
       ]),
-      this.chart(chart, leaders),
+    ]
+  }
+
+  private rankings({ bar, rows, visible, leaders }: Rankings): UiNode[] {
+    const { group, metric } = this.filters
+    return [
       ui.col({ w: "full" }, [
         ui.row({ w: "full", align: "center", gap: 8, pb: 8 }, [
           ui.text(group === "model" ? "Top models" : "Top providers", {
@@ -211,12 +257,6 @@ export class Dashboard {
     ]
   }
 
-  private periodLabel(): string {
-    if (this.period === "12w") return "12 weeks · Weekly"
-    if (this.period === "all") return "All time"
-    return this.period === "7d" ? "7 days · Daily" : "30 days · Daily"
-  }
-
   private metrics(total: Totals): UiNode {
     return ui.col({ w: "full", gap: 8 }, [
       ui.row({ w: "full", gap: 10 }, [
@@ -224,84 +264,130 @@ export class Dashboard {
         this.metric("steps", total),
         this.metric("cost", total),
       ]),
-      Usage.hasEstimate(total) &&
-        ui.text(
-          `* ${this.money(total.cost - total.reportedCost)} at Astra API rates + ${this.money(total.reportedCost)} reported by OpenCode. Not a bill.`,
-          { size: 11, color: "text-weak", wrap: true },
-        ),
+      (Usage.hasEstimate(total) || Usage.hasUnpriced(total)) &&
+        ui.text(this.costNote(total), {
+          size: 11,
+          color: "text-weak",
+          wrap: true,
+        }),
     ])
   }
 
-  private metric(metric: Metric, total: Totals): UiNode {
-    const active = metric === this.filters.metric
-    const hasEstimate = Usage.hasEstimate(total)
-    const value = this.format(total, metric)
-    const label = {
-      tokens: "Tokens",
-      steps: "Steps",
-      cost: hasEstimate ? "API equiv." : "Est. cost",
-    }[metric]
-    const help = {
-      tokens: "Includes reasoning and cached tokens",
-      steps: "Model steps, not user prompts",
-      cost: hasEstimate
-        ? "OpenCode’s reported cost plus Astra API estimates for zero-cost usage."
-        : "Reported by OpenCode, not an invoice. Some providers report zero.",
-    }[metric]
+  private costNote(total: Totals): string {
+    const parts: string[] = []
+    if (Usage.hasEstimate(total)) {
+      parts.push(
+        `${this.money(total.estimatedCost)} at models.dev API rates + ${this.money(total.reportedCost)} reported by OpenCode`,
+      )
+    } else if (Usage.hasUnpriced(total)) {
+      parts.push(`${this.money(total.reportedCost)} reported by OpenCode`)
+    }
+    if (Usage.hasUnpriced(total)) {
+      const share = 1 - Usage.coverage(total)
+      parts.push(
+        `${this.percent(share)} of tokens (${this.i18n.Number(total.unpricedTokens)}) unpriced at models.dev rates`,
+      )
+    }
+    const prefix = Usage.hasEstimate(total) ? "* " : ""
+    return `${prefix}${parts.join(". ")}. Not a bill.`
+  }
+
+  private metric(metric: "tokens" | "steps" | "cost", total: Totals): UiNode {
+    const active =
+      metric === this.filters.metric ||
+      (metric === "tokens" && this.tokenType() !== undefined)
+    return Usage.metric({
+      metric,
+      active,
+      total,
+      value: this.format(total, metric),
+      exact: this.exact(total, metric),
+      onPress: () => this.update({ metric }),
+    })
+  }
+
+  private tokenType() {
+    return Dashboard.TYPES.find(({ id }) => id === this.filters.metric)
+  }
+
+  private tokenBars(total: Totals, interactive: boolean): UiNode {
     return ui.col(
-      {
-        key: metric,
-        role: "button",
-        focusable: true,
-        label: `${label}: ${this.exact(total, metric)}`,
-        w: 0,
-        grow: 1,
-        gap: 4,
-        pt: 6,
-        hover: "surface-hover",
-        cursor: "pointer",
-        help,
-        onPress: () => this.update({ metric }),
-      },
-      [
-        ui.text(label, { size: 12, color: "text-weak" }),
-        ui.text(value, {
-          size: value.length > 8 ? 16 : 18,
-          lineHeight: 23,
-          weight: "semibold",
-          tabular: true,
-          color: "text-strong",
-          truncate: true,
-        }),
-        ui.box({
-          w: "full",
-          h: 2,
-          mt: 5,
-          fill: active ? "text-strong" : "border-weak",
-        }),
-      ],
+      { w: "full", gap: 2 },
+      Dashboard.TYPES.map(({ id, label }, index) => {
+        const share = total.tokens ? total[id] / total.tokens : 0
+        const active = interactive && this.filters.metric === id
+        const width = this.i18n.Number(total.tokens)
+        const count = this.i18n.Number(total[id])
+        const percent = this.percent(share)
+        const action = Usage.action(label, active)
+        return ui.row(
+          {
+            w: "full",
+            align: "center",
+            gap: 8,
+            py: interactive ? 6 : 3,
+            ...(interactive &&
+              ({
+                key: id,
+                role: "button",
+                focusable: true,
+                cursor: "pointer",
+                label: `${action}: ${count} (${percent})`,
+                help: action,
+                hover: "surface-hover",
+                onPress: () => this.toggleType(id),
+              } as const)),
+          },
+          [
+            Charts.label(label, active),
+            Charts.share(share, this.color(index)),
+            ui.col(
+              {
+                w: interactive ? 56 : width.length * 8,
+                align: "end",
+              },
+              [
+                ui.text(interactive ? this.format(total, id) : count, {
+                  size: 12,
+                  mono: true,
+                  help: count,
+                  selectable: !interactive,
+                }),
+              ],
+            ),
+            ui.col({ w: 50, align: "end" }, [
+              ui.text(percent, { size: 11, tabular: true, color: "text-weak" }),
+            ]),
+          ],
+        )
+      }),
     )
   }
 
-  private chart(chart: Chart, leaders: Ranking[]): UiNode {
-    if (chart.status === "loading") return this.notice("Loading history…")
-    if (chart.status === "error")
+  private toggleType(id: TokenType): void {
+    this.update({
+      metric: this.filters.metric === id ? "tokens" : id,
+      expanded: null,
+    })
+  }
+
+  private chart(bars: readonly Bucket[] | null, leaders: Ranking[]): UiNode {
+    if (!bars)
       return this.retry("Could not load the chart. Totals are still available.")
     const { metric } = this.filters
-    const columns = chart.bars.map((bar) => {
+    const columns = bars.map((bar) => {
       const parts = new Map<string, number>()
-      for (const row of Usage.rank(bar.models, this.filters))
-        parts.set(row.name, row[metric])
-      return { bar, parts, total: Usage.totals(bar.models) }
+      for (const row of this.ranking(bar)) parts.set(row.name, row[metric])
+      return { bar, parts, total: bar.total }
     })
-    const peak = columns.reduce<Totals>(
-      (best, { total }) => (total[metric] > best[metric] ? total : best),
-      Usage.totals([]),
-    )
-    if (!peak[metric])
-      return this.notice(`No ${metric} recorded for this period.`)
+    const [highest] = bars.toSorted((a, b) => b.total[metric] - a.total[metric])
+    const peak = highest?.total
+    if (!peak?.[metric])
+      return this.notice(
+        `No ${this.metricName(metric)} recorded for this period.`,
+      )
     const start = columns[0]?.bar.from ?? this.now
-    const height = Dashboard.HEIGHT
+    const height = Charts.HEIGHT
     return ui.col({ gap: 6, w: "full" }, [
       ui.row(
         {
@@ -319,7 +405,15 @@ export class Dashboard {
             }),
           ),
           ...columns.map((column) =>
-            this.column({ column, leaders, peak: peak[metric] }),
+            Charts.column({
+              column,
+              leaders,
+              peak: peak[metric],
+              selected: this.filters.selected,
+              label: `${this.dates(column.bar)} · ${this.exact(column.total, metric)}`,
+              color: (index) => this.color(index),
+              select: (selected) => this.update({ selected, expanded: null }),
+            }),
           ),
         ],
       ),
@@ -343,52 +437,6 @@ export class Dashboard {
     ])
   }
 
-  private column({
-    column,
-    leaders,
-    peak,
-  }: {
-    column: Column
-    leaders: Ranking[]
-    peak: number
-  }): UiNode {
-    const { selected, metric } = this.filters
-    const { bar, parts, total } = column
-    const label = `${this.dates(bar)} · ${this.exact(total, metric)}`
-    const active = selected === bar.from
-    const blocks: UiNode[] = []
-    for (const [index, leader] of leaders.entries()) {
-      const amount = parts.get(leader.name) ?? 0
-      if (amount <= 0) continue
-      blocks.push(
-        ui.box({
-          w: "full",
-          h: (Dashboard.HEIGHT * amount) / peak,
-          fill: this.color(index),
-        }),
-      )
-    }
-    return ui.col(
-      {
-        w: 0,
-        grow: 1,
-        h: Dashboard.HEIGHT,
-        justify: "end",
-        role: "button",
-        key: `bar-${bar.from}`,
-        label,
-        help: label,
-        focusable: true,
-        cursor: "pointer",
-        hover: "surface-hover",
-        opacity: selected === null || active ? 1 : 0.35,
-        onPress: () =>
-          this.update({ selected: active ? null : bar.from, expanded: null }),
-      },
-      blocks.toReversed(),
-    )
-  }
-
   private color(index: number): Color {
     return Dashboard.COLORS[index] ?? "text-weaker"
   }
@@ -399,21 +447,11 @@ export class Dashboard {
     return start === end ? start : `${start} – ${end}`
   }
 
-  private row({
-    row,
-    index,
-    amount,
-    color,
-  }: {
-    row: Ranking
-    index: number
-    amount: number
-    color: Color
-  }): UiNode {
+  private row({ row, index, amount, color }: Row): UiNode {
     const { group, metric, expanded } = this.filters
     const isOpen = expanded === row.name
     const other = group === "model" ? "provider" : "model"
-    const breakdown = Usage.rank(row.sources, { group: other, metric })
+    const breakdown = Usage.sort(row.breakdown, metric)
     const subtitle =
       breakdown.length === 1
         ? breakdown[0]?.name
@@ -487,13 +525,8 @@ export class Dashboard {
 
   private breakdown(total: Totals): UiNode {
     const input = total.input + total.read + total.write
-    const hasEstimate = Usage.hasEstimate(total)
     return ui.col({ w: "full", gap: 7 }, [
-      this.line("Input", this.i18n.Number(total.input)),
-      this.line("Output", this.i18n.Number(total.output)),
-      this.line("Reasoning", this.i18n.Number(total.reasoning)),
-      this.line("Cache read", this.i18n.Number(total.read)),
-      this.line("Cache write", this.i18n.Number(total.write)),
+      this.tokenBars(total, false),
       this.line(
         "Cached input",
         input ? this.percent(total.read / input) : "N/A",
@@ -502,14 +535,29 @@ export class Dashboard {
       this.line("Total tokens", this.i18n.Number(total.tokens)),
       this.line("Steps", this.i18n.Number(total.steps)),
       this.line("Reported by OpenCode", this.money(total.reportedCost)),
-      hasEstimate && this.line("API equivalent", this.format(total, "cost")),
-      ui.text(
-        hasEstimate
-          ? "* Uses Astra API rates where OpenCode reports $0. Not a charge."
-          : "OpenCode estimates, not a bill. Some providers report $0.",
-        { size: 11, color: "text-weak", wrap: true },
+      this.line("API equivalent", this.format(total, "cost")),
+      this.line(
+        "Priced coverage",
+        total.tokens ? this.percent(Usage.coverage(total)) : "N/A",
       ),
+      Usage.hasUnpriced(total) &&
+        this.line("Unpriced tokens", this.i18n.Number(total.unpricedTokens)),
+      ui.text(this.costFootnote(total), {
+        size: 11,
+        color: "text-weak",
+        wrap: true,
+      }),
     ])
+  }
+
+  private costFootnote(total: Totals): string {
+    if (Usage.hasUnpriced(total)) {
+      return "* Uses models.dev API rates where OpenCode reports $0; unpriced usage is not estimated. Not a charge."
+    }
+    if (Usage.hasEstimate(total)) {
+      return "* Uses models.dev API rates where OpenCode reports $0. Not a charge."
+    }
+    return "OpenCode estimates, not a bill. Some providers report $0."
   }
 
   private line(name: string, value: string): UiNode {
@@ -532,8 +580,10 @@ export class Dashboard {
 
   private format(total: Totals, metric: Metric): string {
     const value = total[metric]
-    if (metric === "cost")
+    if (metric === "cost") {
+      if (value === 0 && Usage.hasUnpriced(total)) return "Unpriced"
       return this.money(value) + (Usage.hasEstimate(total) ? "*" : "")
+    }
     if (value < 10000) return this.i18n.Number(value)
     const power = Math.min(4, Math.floor(Math.log10(value) / 3))
     const divided = value / 1000 ** power
@@ -542,7 +592,12 @@ export class Dashboard {
 
   private exact(total: Totals, metric: Metric): string {
     if (metric === "cost") return this.format(total, metric)
-    return `${this.i18n.Number(total[metric])} ${metric}`
+    return `${this.i18n.Number(total[metric])} ${this.metricName(metric)}`
+  }
+
+  private metricName(metric: Metric): string {
+    const type = Dashboard.TYPES.find(({ id }) => id === metric)
+    return type ? `${type.label.toLowerCase()} tokens` : metric
   }
 
   private percent(value: number): string {
@@ -551,7 +606,7 @@ export class Dashboard {
   }
 
   private notice(text: string): UiNode {
-    return ui.col({ w: "full", h: Dashboard.HEIGHT, center: true }, [
+    return ui.col({ w: "full", h: Charts.HEIGHT, center: true }, [
       ui.text(text, {
         role: "status",
         size: 13,

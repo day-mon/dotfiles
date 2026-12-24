@@ -1,7 +1,9 @@
 import type { SessionStatsModelUsage as Source } from "@opencode/client"
+import { Pricing } from "../pricing/pricing.service"
 
 export type Group = "model" | "provider"
-export type Metric = "tokens" | "steps" | "cost"
+export type TokenType = "input" | "output" | "reasoning" | "read" | "write"
+export type Metric = "tokens" | TokenType | "steps" | "cost"
 
 export interface Selection {
   group: Group
@@ -18,6 +20,8 @@ export interface Totals {
   steps: number
   cost: number
   reportedCost: number
+  estimatedCost: number
+  unpricedTokens: number
 }
 
 export interface Ranking extends Totals {
@@ -26,39 +30,17 @@ export interface Ranking extends Totals {
 }
 
 export class Usage {
-  // USD per 1M, short context (Astra capped at 272k), 2026-12-22: https://developers.openai.com/api/docs/pricing
-  private static readonly ASTRA_RATES = new Map([
-    ["gpt-6.3-astra", { input: 8, read: 0.4, write30m: 10, output: 40 }],
-    ["gpt-6.3-astra-fast", { input: 16, read: 0.8, write30m: 20, output: 80 }],
-    ["gpt-6.2-astra", { input: 8, read: 0.4, write30m: 10, output: 40 }],
-    ["gpt-6.2-astra-fast", { input: 16, read: 0.8, write30m: 20, output: 80 }],
-    [
-      "gpt-6.2-astra-ultrafast",
-      { input: 24, read: 1.2, write30m: 30, output: 120 },
-    ],
-    ["gpt-6-astra", { input: 10, read: 1, write30m: 12.5, output: 50 }],
-    ["gpt-6-astra-fast", { input: 20, read: 2, write30m: 25, output: 100 }],
-    [
-      "gpt-6-astra-ultrafast",
-      { input: 60, read: 6, write30m: 75, output: 300 },
-    ],
-  ])
-
-  static hasEstimate({ cost, reportedCost }: Totals): boolean {
-    return cost > reportedCost
+  static hasEstimate({ estimatedCost }: Totals): boolean {
+    return estimatedCost > 0
   }
 
-  private static cost({ model, tokens, cost }: Source): number {
-    if (cost !== 0 || model.providerID !== "openai") return cost
-    const rate = this.ASTRA_RATES.get(model.id)
-    if (!rate) return cost
-    return (
-      (tokens.input * rate.input +
-        tokens.cache.read * rate.read +
-        tokens.cache.write * rate.write30m +
-        (tokens.output + tokens.reasoning) * rate.output) /
-      1_000_000
-    )
+  static hasUnpriced({ unpricedTokens }: Totals): boolean {
+    return unpricedTokens > 0
+  }
+
+  static coverage({ tokens, unpricedTokens }: Totals): number {
+    if (tokens === 0) return 1
+    return (tokens - unpricedTokens) / tokens
   }
 
   static totals(sources: Source[]): Totals {
@@ -72,20 +54,40 @@ export class Usage {
       steps: 0,
       cost: 0,
       reportedCost: 0,
+      estimatedCost: 0,
+      unpricedTokens: 0,
     }
     for (const source of sources) {
-      const { tokens, steps, cost } = source
+      const { tokens, steps, cost, model } = source
       total.input += tokens.input
       total.output += tokens.output
       total.reasoning += tokens.reasoning
       total.read += tokens.cache.read
       total.write += tokens.cache.write
       total.steps += steps
-      total.reportedCost += cost
-      total.cost += this.cost(source)
+      if (cost !== 0) {
+        total.reportedCost += cost
+        continue
+      }
+      const estimate = Pricing.estimate({
+        providerID: model.providerID,
+        modelID: model.id,
+        tokens,
+      })
+      if (estimate.status === "priced") {
+        total.estimatedCost += estimate.cost
+        continue
+      }
+      total.unpricedTokens +=
+        tokens.input +
+        tokens.output +
+        tokens.reasoning +
+        tokens.cache.read +
+        tokens.cache.write
     }
     total.tokens =
       total.input + total.output + total.reasoning + total.read + total.write
+    total.cost = total.reportedCost + total.estimatedCost
     return total
   }
 
