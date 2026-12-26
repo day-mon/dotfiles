@@ -223,6 +223,28 @@ async def custom_installs(installs: dict[str, str]):
         await run(["sh", "-c", cmd], check=False)
 
 
+async def install_plugin_deps(paths: Paths) -> None:
+    """Run `bun install` in every opencode plugin that has a package.json."""
+    if not await trio.to_thread.run_sync(shutil.which, "bun"):
+        error_console.print("⚠️ bun not found, skipping opencode plugin deps")
+        return
+
+    plugins = paths.dotfiles / ".config" / "opencode" / "plugins"
+    if not await plugins.exists():
+        return
+
+    for plugin in sorted(await plugins.iterdir()):
+        if not await (plugin / "package.json").exists():
+            continue
+        args = ["bun", "install", "--cwd", str(plugin)]
+        if await (plugin / "bun.lock").exists():
+            args.append("--frozen-lockfile")
+        console.print(f"🔧 installing deps for {plugin.name}...")
+        result = await run(args, check=False)
+        if result.returncode != 0:
+            error_console.print(f"⚠️ bun install failed for {plugin.name}")
+
+
 @app.default
 async def main(
     *,
@@ -262,6 +284,9 @@ async def main(
 
     if installs or complete:
         await custom_installs(config.get("custom_installs", {}))
+
+    if installs or complete:
+        await install_plugin_deps(paths)
 
 
 if __name__ == "__main__":

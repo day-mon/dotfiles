@@ -31,7 +31,7 @@ uv run scripts/setup.py --help
 
   --setup      symlink dotfiles to ~/.config
   --ssh        generate ssh key and configure
-  --installs   install packages from setup.json
+  --installs   install packages from setup.json and opencode plugin deps
   --upgrade    upgrade existing uv tools
   --complete   do everything
 ```
@@ -47,7 +47,9 @@ uv run scripts/setup.py --installs
 
 `--installs` runs the package manager present on the host: `brew bundle` on
 macOS, `apt-get install` from the Aptfile on Debian/Ubuntu (via `sudo -n`),
-plus any `custom_installs` from `setup.json`.
+plus any `custom_installs` from `setup.json`. It also runs `bun install` in every
+`opencode/plugins/*` directory that has a `package.json`, because `node_modules`
+is gitignored and opencode plugins fail to load without their dependencies.
 
 ## requirements
 

@@ -1,6 +1,7 @@
 {
   "uninstall_packages": [],
   "custom_installs": {
+    "bun": "curl -fsSL https://bun.sh/install | bash",
     "cargo": "curl -fsSL https://sh.rustup.rs | sh -s -- -y",
     "starship": "curl -fsSL https://starship.rs/install.sh | sh -s -- -y",
     "topgrade": "export PATH=\"$HOME/.cargo/bin:$PATH\"; cargo install topgrade --locked"
