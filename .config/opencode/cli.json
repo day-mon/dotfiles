@@ -8,6 +8,9 @@
     "markdown": "rendered",
     "thinking": "show"
   },
+  "tabs": {
+    "layout": "vertical"
+  },
   "attention": {
     "sound": true,
     "volume": 0.6
