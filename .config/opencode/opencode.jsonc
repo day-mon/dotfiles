@@ -291,6 +291,10 @@
     },
   },
   "providers": {
+    "cursor": {
+      "name": "Cursor",
+      "package": "aisdk:opencode-cursor-sdk"
+    },
     "wandb": {
       "models": {
         "deepseek-ai/DeepSeek-V3.1": { "disabled": true },
@@ -319,5 +323,5 @@
     "mcp_apps": true,
     "subagent_depth": 1
   },
-  "plugins": [],
+  "plugins": ["opencode-cursor-sdk@0.0.3"],
 }
