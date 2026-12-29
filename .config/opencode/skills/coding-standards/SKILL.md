@@ -24,6 +24,159 @@ Prefer functions whose outputs depend only on their inputs. Return new values in
 
 Put required side effects such as network, disk, database, and logging work at the edges. Keep decision-making logic pure and testable.
 
+## Mutable closure state (error)
+
+Treat mutable closure state as a blocking error when writing or reviewing code in any language. Flag a callback that changes a captured variable or object to remember what happened on earlier calls. Reading immutable configuration is fine.
+
+Derive the decision from the current input first. Otherwise, use the lifecycle event, iterator, or retry policy that already owns the transition. Verify that the API actually supplies it. If the application must own the state, model the transitions explicitly on the responsible component. Replacing a flag with a counter, a set, or a field that tracks the same history does not fix it.
+
+Before adding a flag or counter, ask who already owns the information. Check the SDK's retry policy, the promise that represents completion, the operation that failed, or the caller's cancellation signal.
+
+### Retry attempts
+
+**Bad: share a retry counter across requests.**
+
+```ts
+let attempts = 0
+const load = async (): Promise<User> => {
+  attempts++
+  return client.getUser(id).catch((cause: unknown) => {
+    if (attempts < 3 && isTransient(cause)) return load()
+    throw cause
+  })
+}
+```
+
+**Good: give each call its own retry policy.** Use this `better-result` pattern for a safe-to-repeat request that rejects on failure. Don't stack it on SDK retries.
+
+```ts
+const load = () => Result.tryPromise(
+  () => client.getUser(id),
+  {
+    retry: {
+      times: 2,
+      delayMs: 250,
+      backoff: "exponential",
+      shouldRetry: ({ cause }) => isTransient(cause),
+    },
+  },
+)
+```
+
+### Async completion
+
+**Bad: count callbacks and push results in completion order.** An empty input never calls `processUsers`.
+
+```ts
+let completed = 0
+const users: User[] = []
+ids.forEach(async id => {
+  users.push(await getUser(id))
+  completed++
+  if (completed === ids.length) processUsers(users)
+})
+```
+
+**Good: await the group.** `Promise.all` preserves input order and propagates rejection. Use a concurrency limiter for large batches.
+
+```ts
+const users = await Promise.all(ids.map(id => getUser(id)))
+processUsers(users)
+```
+
+### Failure location
+
+**Bad: infer which operation failed from a flag.**
+
+```ts
+let reading = false
+return Result.tryPromise({
+  try: async () => {
+    const stream = await openStream()
+    reading = true
+    return consumeStream(stream)
+  },
+  catch: cause => new StreamError({ phase: reading ? "read" : "open", cause }),
+})
+```
+
+**Good: label the failure at the operation that produced it.**
+
+```ts
+const opened = await Result.tryPromise({
+  try: () => openStream(),
+  catch: cause => new StreamError({ phase: "open", cause }),
+})
+
+return opened.andThenAsync(stream =>
+  Result.tryPromise({
+    try: () => consumeStream(stream),
+    catch: cause => new StreamError({ phase: "read", cause }),
+  }),
+)
+```
+
+### Cancellation
+
+**Bad: copy cancellation into a flag.** The listener misses an earlier abort and cannot stop an in-flight request.
+
+```ts
+let cancelled = false
+signal.addEventListener("abort", () => {
+  cancelled = true
+})
+const execute = async () => {
+  if (cancelled) return
+  return request()
+}
+```
+
+**Good: use the original signal.** Pass it to an API that honors cancellation. Check it before starting work that doesn't accept a signal.
+
+```ts
+const execute = async () => {
+  signal.throwIfAborted()
+  const payload = buildPayload()
+  return request({ payload, signal })
+}
+```
+
+### Iteration and one-time events
+
+**Bad: count calls to detect the first item.**
+
+```ts
+let first = true
+const lines = items.map(item => {
+  const line = first ? heading(item) : row(item)
+  first = false
+  return line
+})
+```
+
+**Good: use the index the iterator supplies.**
+
+```ts
+const lines = items.map((item, index) => index === 0 ? heading(item) : row(item))
+```
+
+**Bad: hide a one-time action behind a captured object.**
+
+```ts
+const state = { initialized: false }
+target.addEventListener("ready", () => {
+  if (state.initialized) return
+  state.initialized = true
+  initialize()
+})
+```
+
+**Good: let the event source remove the listener after one call.**
+
+```ts
+target.addEventListener("ready", () => initialize(), { once: true })
+```
+
 ## Behavior lives on its owner
 
 Constants become read-only class vars. Helpers become private or static methods. Factories become `create()`. Only code shared by several classes stays at module level. This applies in Python, TypeScript, and Rust (`impl`).
