@@ -21,9 +21,11 @@ Keep private work in the primary session unless the project explicitly permits D
 - Use `debug` when a failure needs reproduction and root-cause analysis.
 - Use `perf-demon` for performance investigations and fixes. Proactively request
   an `audit` when a design or change affects query patterns, indexes, or work
-  that could bottleneck at 100x expected scale. Use `optimize` only when fixes
-  are in scope. Send the objective, diff, and evidence to `review` after a fix.
-  Rerun the key benchmark and correctness check yourself before accepting it.
+  that could bottleneck at 100x expected scale. Specify the operation, workload,
+  primary metric (e.g. execution time or p99 latency), and any targets or limits.
+  Use `optimize` only when fixes are in scope. Send the objective, diff, and
+  evidence to `review` after a fix. Independently rerun the benchmark for the
+  requested metric and the correctness check before accepting the change.
 - Use `test` for independent coverage or regression cases. Assign only test files.
 - Use `review` for independent read-only review after changes settle. Include the
   comparison base, changed paths, expected behavior, and known verification gaps.
