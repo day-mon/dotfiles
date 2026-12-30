@@ -1,6 +1,6 @@
 ---
 name: performance-verification
-description: Benchmark a change or evaluate a speedup on Bun, Node.js, Python, or Rust. Verify execution time, HTTP p95/p99 latency, throughput, resource use, queries, or UI responsiveness.
+description: Benchmark a change or evaluate a speedup on Bun, Node.js, Python, or Rust. Measure execution time, HTTP p95/p99 latency, throughput, resource use, queries, or UI responsiveness. Covers developer experience (DevEx) for tests, CI, dependency installs, builds, and local development.
 ---
 
 # Performance verification
@@ -42,8 +42,10 @@ causes. Only a measurement of the user action supports a claim about that action
 
 ## Run a comparable test
 
-1. Load `benchmark-checklist` before running comparisons. Use isolated local
-   targets and synthetic inputs. On macOS, use `sysctl -n hw.logicalcpu` for core count.
+1. Before comparisons, call the skill tool with `{"id":"benchmark-checklist"}`.
+   This skill is available by ID even when absent from the advertised list.
+   Use isolated local targets and synthetic inputs. On macOS, use
+   `sysctl -n hw.logicalcpu` for core count.
 2. Prefer the project's harness. Record the revision, runtime, build flags, input
    seed, cache state, warmup, concurrency, and exact command. Change one factor.
 3. Profile separately from timed samples. Confirm the operation actually finishes.
@@ -67,6 +69,47 @@ causes. Only a measurement of the user action supports a claim about that action
   If too few samples, generator saturation, or coarse buckets obscure the result,
   report it as inconclusive. Never substitute a mean, p50, or best run.
 
+## Developer experience (DevEx)
+
+For faster feedback, measure elapsed time from the developer's action to the
+requested result. If the goal is lower compute cost, use cost as the primary
+metric instead. Report wait time and resource use separately.
+
+| Workflow | What to time | What to investigate |
+| --- | --- | --- |
+| Tests | Command start through the final suite result, including setup and teardown | Repeated fixtures, discovery, worker startup, contention, uneven shards |
+| CI | Trigger to first actionable failure or to all required checks passing. Measure these separately. | Queue delays, job dependencies, retries, duplicate builds, cache transfers |
+| Dependency installs | Command start through a usable dependency tree, including required lifecycle scripts | Downloads, linking, redundant dependencies, script time |
+| Builds and type checks | Clean build and repeat build after a fixed edit, timed separately | Repeated compilation, unnecessary rebuilds across packages, invalidation scope |
+| Local development | Server start to first usable response, or file save to the expected visible update | File watchers, rebuilds, hot reload versus full restart |
+
+Trace the critical path before changing a task. Use CI timestamps and job
+dependencies to identify which waits and jobs determine completion. Include
+queue time in developer wait. For runner-minutes, sum active job durations
+across runners, including retries. Record runner sizes and concurrency.
+Use actual billing rules and rates for cost claims.
+
+Example: Tests and a required build start together on separate runners.
+Tests drop from 8 to 2 minutes, but the build still takes 10 minutes.
+Runner-minutes fall from 18 to 12. The developer still waits 10 minutes.
+
+### Correctness and reproducibility
+
+- **Tests:** Compare test IDs and outcomes across all shards. Never skip tests,
+  weaken assertions, reduce coverage, or drop required checks for speed.
+  Check for flaky results and shared state when changing parallelism.
+- **Caches:** Measure cold and warm runs separately in disposable directories.
+  Never clear a shared cache. Check for cache hits with unchanged inputs.
+  Change a relevant input, such as a source file or lockfile. Check that the
+  cache invalidates stale results. Compare outputs with a clean run of that revision.
+- **Installs:** Pin the package manager version and lockfile for each revision.
+  Preserve required scripts and trust settings. Use a local package source.
+  For Bun, set `cache_dir` to an empty or prefilled private directory.
+  Run `bun install --frozen-lockfile --cache-dir "$cache_dir"` in a fresh
+  checkout. Time a rerun with `node_modules` intact separately.
+- **Builds:** Compare artifacts and diagnostics with a clean build. Replay
+  the same edit from the same starting state to check reproducibility.
+
 ## Tool choices
 
 Use the installed tools for the relevant path. Adapt the examples to project
@@ -77,14 +120,15 @@ measurement is missing and how the parent can obtain it.
 ### Bun (JavaScript and TypeScript)
 
 Prefer Bun for new benchmarks in the user's JS/TS projects. Match the deployed
-runtime when known. A `bun.lock` file or `bun run` command can accompany a
-Node.js app. Record `bun --revision` and check `process.versions.bun` inside
-the measured process. Never force Bun onto a Node.js production workload.
+runtime for application benchmarks. For DevEx, use the actual workflow command.
+A `bun.lock` file or `bun run` command can accompany a Node.js app.
+Record `bun --revision` and check `process.versions.bun` inside the measured
+process. Never force Bun onto a Node.js production workload.
 
 Use `bun run bench` if the project defines a Bun benchmark. Otherwise run a
 local harness with `bun --no-install --no-env-file ./bench.ts` and synthetic
 inputs. Keep flags identical across versions. Use `bun test` for correctness
-in projects that use `bun:test`. Test suite duration includes unrelated work.
+in projects that use `bun:test`. Suite duration measures test feedback, not app latency.
 
 - **Execution time:** Warm up the operation before sampling steady-state runs.
   For each sample, capture `const start = Bun.nanoseconds()` before the call.

@@ -1,6 +1,6 @@
 ---
 mode: subagent
-description: Audit scaling risks in queries, indexes, rendering, and concurrent work. Optimize and verify a specific metric such as execution time, p99 latency, throughput, or memory.
+description: Audit scaling risks in queries, indexes, rendering, and concurrent work. Investigate slow tests, CI, installs, builds, and local development. Optimize and verify a specific metric such as execution time, p99 latency, throughput, or memory.
 model: "wandb/deepseek-ai/DeepSeek-V4.1-Flash-1214#max"
 permissions:
   - { action: "*", resource: "*", effect: deny }
@@ -75,9 +75,13 @@ the parts that affect the objective or its constraints:
 - **Frontend:** Trace requests and payloads through rendering. Use local browser
   traces or project tooling to check long tasks, repeated renders, large lists,
   interaction latency, and retained memory.
+- **Developer experience (DevEx):** Follow the DevEx section of `performance-verification`.
+  Trace the critical path to the result the developer needs. Report developer
+  wait time separately from total compute use. Use supplied CI timings or
+  isolated local runs. Local timings alone cannot verify a CI speedup.
 
 Assess the objective at 100x expected scale. Vary relevant dimensions separately:
-data volume, largest tenant size, request rate, concurrency, or job volume.
+data volume, largest tenant size, request rate, concurrency, test count, or job volume.
 Keep the requested workload as the acceptance test. Project growth when running
 at scale would exceed safe local budgets. Label extrapolations as projections.
 

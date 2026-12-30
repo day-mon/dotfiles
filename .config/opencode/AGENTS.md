@@ -19,10 +19,12 @@ Keep private work in the primary session unless the project explicitly permits D
 - Choose the smallest set of agents needed. Do not run every role by default.
 - Use `implement` for a bounded behavior change, including its tests unless assigned separately.
 - Use `debug` when a failure needs reproduction and root-cause analysis.
-- Use `perf-demon` for performance investigations and fixes. Proactively request
-  an `audit` when a design or change affects query patterns, indexes, or work
-  that could bottleneck at 100x expected scale. Specify the operation, workload,
-  primary metric (e.g. execution time or p99 latency), and any targets or limits.
+- Use `perf-demon` for performance investigations and fixes, including slow
+  tests, CI pipelines, dependency installs, builds, and local development workflows.
+  Proactively request an `audit` when a design or change affects query patterns,
+  indexes, or work that could bottleneck at 100x expected scale. Specify the
+  operation, workload, primary metric (e.g. execution time or p99 latency), and
+  any targets or limits.
   Use `optimize` only when fixes are in scope. Send the objective, diff, and
   evidence to `review` after a fix. Independently rerun the benchmark for the
   requested metric and the correctness check before accepting the change.
