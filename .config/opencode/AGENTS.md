@@ -19,6 +19,11 @@ Keep private work in the primary session unless the project explicitly permits D
 - Choose the smallest set of agents needed. Do not run every role by default.
 - Use `implement` for a bounded behavior change, including its tests unless assigned separately.
 - Use `debug` when a failure needs reproduction and root-cause analysis.
+- Use `perf-demon` for performance investigations and fixes. Proactively request
+  an `audit` when a design or change affects query patterns, indexes, or work
+  that could bottleneck at 100x expected scale. Use `optimize` only when fixes
+  are in scope. Send the objective, diff, and evidence to `review` after a fix.
+  Rerun the key benchmark and correctness check yourself before accepting it.
 - Use `test` for independent coverage or regression cases. Assign only test files.
 - Use `review` for independent read-only review after changes settle. Include the
   comparison base, changed paths, expected behavior, and known verification gaps.
@@ -41,8 +46,9 @@ Keep private work in the primary session unless the project explicitly permits D
 - All agents: Stay within the assigned scope. For changes, run relevant tests, lint,
   and type checks. Fix failures caused by your changes and rerun affected checks.
   For reviews, report findings with evidence without editing files.
-- Return the outcome and verification results to the parent. If blocked, state what
-  you tried and the specific decision or access needed. Do not delegate further.
+- Do not delegate further. Return the objective and outcome, supporting evidence,
+  changed paths (if any), reproducible checks and results, and remaining risks.
+  If blocked, state what you tried and the specific decision or access needed.
 
 ## Tools
 
