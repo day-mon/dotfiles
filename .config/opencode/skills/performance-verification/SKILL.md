@@ -1,6 +1,6 @@
 ---
 name: performance-verification
-description: Select and verify a performance metric before benchmarking a change or evaluating a speedup. Covers execution time, p95/p99 latency, throughput, resource use, queries, and UI responsiveness.
+description: Benchmark a change or evaluate a speedup on Bun, Node.js, Python, or Rust. Verify execution time, HTTP p95/p99 latency, throughput, resource use, queries, or UI responsiveness.
 ---
 
 # Performance verification
@@ -74,8 +74,47 @@ targets. Respect permissions and resource limits. Ask before adding dependencies
 Do not load-test shared services. If the required tool is blocked, report which
 measurement is missing and how the parent can obtain it.
 
-- **JavaScript/TypeScript:** Use Tinybench or `vitest bench --run` for a focused
-  benchmark. For Node, measure elapsed time with `process.hrtime.bigint()`.
+### Bun (JavaScript and TypeScript)
+
+Prefer Bun for new benchmarks in the user's JS/TS projects. Match the deployed
+runtime when known. A `bun.lock` file or `bun run` command can accompany a
+Node.js app. Record `bun --revision` and check `process.versions.bun` inside
+the measured process. Never force Bun onto a Node.js production workload.
+
+Use `bun run bench` if the project defines a Bun benchmark. Otherwise run a
+local harness with `bun --no-install --no-env-file ./bench.ts` and synthetic
+inputs. Keep flags identical across versions. Use `bun test` for correctness
+in projects that use `bun:test`. Test suite duration includes unrelated work.
+
+- **Execution time:** Warm up the operation before sampling steady-state runs.
+  For each sample, capture `const start = Bun.nanoseconds()` before the call.
+  Await completion and consume any stream. Compute elapsed milliseconds as
+  `(Bun.nanoseconds() - start) / 1_000_000`. Validate the result outside the
+  timer. Use Mitata if installed for microbenchmarks. For CLI startup, time
+  fresh processes externally with a tool such as Hyperfine.
+- **HTTP p99 or throughput:** Start the local `Bun.serve` app without watch
+  mode. Use a separate load generator with spare capacity. Follow the tail
+  latency procedure above. For full responses, time through body consumption,
+  not just `await fetch()` or the handler's return.
+- **CPU:** Inspect hot call stacks in a separate profiling run. For process CPU
+  time, sum the `user` and `system` deltas from `process.cpuUsage()` in microseconds.
+- **Memory:** Use `heapStats()` from `bun:jsc` for JavaScript heap usage and
+  `process.memoryUsage().rss` for current process memory. Measure peak RSS
+  with the OS. An exit snapshot cannot establish the peak.
+
+Check `bun --help` for supported flags. Run only the relevant profiler outside
+timed trials. Keep profiles private because they can contain application data.
+
+```sh
+profile_dir="$(mktemp -d)" || exit 1
+bun --no-install --no-env-file --cpu-prof-md --cpu-prof-dir="$profile_dir" ./bench.ts
+bun --no-install --no-env-file --heap-prof-md --heap-prof-dir="$profile_dir" ./bench.ts
+```
+
+### Other runtimes and tools
+
+- **Node.js:** Use Tinybench or `vitest bench --run` for a focused benchmark.
+  Measure elapsed time with `process.hrtime.bigint()`.
   Use `node --cpu-prof <entry.js>` separately to locate CPU work.
 - **Python:** Run `uv run pytest <test_path> --benchmark-only` with pytest-benchmark,
   or `uv run python -m pyperf timeit -s '<setup>' '<operation>'` with pyperf.
