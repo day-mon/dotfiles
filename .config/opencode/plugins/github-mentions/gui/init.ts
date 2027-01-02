@@ -1,5 +1,6 @@
+// oxlint-disable-next-line import/default -- Desktop supplies this default export instead of the server SDK.
 import plugin from "@opencode/plugin"
-import type { Request, Snapshot, Kind } from "../contracts/github"
+import type { Request, Snapshot, Kind } from "@/contracts/github"
 import { Search } from "./search"
 
 const labels = {

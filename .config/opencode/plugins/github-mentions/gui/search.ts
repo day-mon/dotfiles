@@ -1,27 +1,47 @@
-import type { Items, Request, Snapshot } from "../contracts/github"
+import type { Items, Request, Snapshot } from "@/contracts/github"
 
 interface Lookup extends Pick<Request, "mode" | "term"> {
-  directory: string
+  readonly directory: string
 }
+
 type Reply = Pick<ServerResponse<{ output: Snapshot }>, "ok" | "json" | "error">
-interface Source {
+
+export interface Source {
   load(input: Lookup): Promise<Reply>
   failed(message: string): void
 }
-interface Results {
-  term: string
-  items: Items
+
+interface Loading {
+  readonly phase: "loading"
+  readonly request: Lookup
+  readonly items: Items
 }
 
+type Index =
+  | { phase: "empty"; items: Items }
+  | Loading
+  | { phase: "ready"; items: Items; expires: number }
+  | { phase: "failed"; items: Items; retryAt: number }
+
+type Live =
+  | { phase: "idle" }
+  | { phase: "waiting"; cancel(): void }
+  | Loading
+  | { phase: "ready"; items: Items }
+  | { phase: "failed"; retryAt: number }
+
 export class Search {
+  private static readonly MAX_ROWS = 32
+  private static readonly MIN_LOCAL_RESULTS = 5
+  private static readonly MAX_TERM_LENGTH = 128
+  private static readonly DEBOUNCE_MS = 250
+  private static readonly RETRY_MS = 10_000
+
   private readonly source: Source
   private directory = ""
-  private snapshot?: Snapshot
-  private pending?: Promise<Reply>
   private term = ""
-  private cancelTimer?: () => void
-  private live?: Results
-  private retryAt = 0
+  private index: Index = { phase: "empty", items: [] }
+  private live: Live = { phase: "idle" }
 
   constructor(source: Source) {
     this.source = source
@@ -29,112 +49,133 @@ export class Search {
 
   warm(directory: string): void {
     if (!directory) return
-    if (this.directory === directory && (this.pending || this.snapshot)) return
-    this.query(directory, "")
-  }
-
-  private load(input: Lookup): Promise<Reply> {
-    return this.source.load(input).catch(() => ({
-      ok: false,
-      error: "Could not reach the GitHub mentions plugin.",
-    }))
-  }
-
-  private output(response: Reply): Snapshot | undefined {
-    if (response.ok && response.json?.output) return response.json.output
-    this.retryAt = Date.now() + 10_000
-    this.source.failed(response.error ?? "Invalid GitHub mentions response.")
-    return undefined
+    if (this.directory !== directory) {
+      this.cancelLive()
+      this.directory = directory
+      this.term = ""
+      this.index = { phase: "empty", items: [] }
+    }
+    if (this.needsLoad()) this.loadIndex()
   }
 
   query(directory: string, text: string): Items {
+    if (!directory) return []
+    this.warm(directory)
     const term = text.toLowerCase().trim()
-    if (directory !== this.directory) {
-      this.directory = directory
-      this.snapshot = undefined
-      this.retryAt = 0
-      this.pending = undefined
-      this.resetLive()
+    if (term !== this.term) {
+      this.changeTerm(term)
     }
-    if (this.term !== term) this.resetLive()
-    this.term = term
-    if (
-      !this.pending &&
-      Date.now() >= this.retryAt &&
-      Date.now() >= (this.snapshot?.expires ?? 0)
-    ) {
-      void this.refresh()
+    const matches = this.matches()
+    this.schedule(matches.length)
+    const rows = new Map(matches.map((item) => [item.url, item]))
+    if (this.live.phase === "ready") {
+      for (const item of this.live.items) rows.set(item.url, item)
     }
-    const local = this.matches()
-    this.schedule(local.length)
-    const combined = new Map(local.map((item) => [item.url, item]))
-    for (const item of this.live?.items ?? []) combined.set(item.url, item)
-    return [...combined.values()].slice(0, 32)
+    return [...rows.values()].slice(0, Search.MAX_ROWS)
+  }
+
+  private needsLoad(): boolean {
+    if (this.index.phase === "ready") return Date.now() >= this.index.expires
+    if (this.index.phase === "failed") return Date.now() >= this.index.retryAt
+    return this.index.phase === "empty"
   }
 
   private matches(): Items {
-    return (
-      this.snapshot?.items.filter((item) =>
-        `${item.repository?.nameWithOwner ?? ""}#${item.number} ${item.title} @${item.author.login}`
-          .toLowerCase()
-          .includes(this.term),
-      ) ?? []
+    return this.index.items.filter((item) =>
+      `${item.repository?.nameWithOwner ?? ""}#${item.number} ${item.title} @${item.author.login}`
+        .toLowerCase()
+        .includes(this.term),
     )
   }
 
-  private resetLive(): void {
-    this.cancelTimer?.()
-    this.cancelTimer = undefined
-    this.live = undefined
-  }
-
-  private schedule(count: number): void {
-    if (!this.snapshot || this.pending || this.live || this.cancelTimer) return
-    if (
-      !this.term ||
-      this.term.length > 128 ||
-      count >= 5 ||
-      Date.now() < this.retryAt
-    )
-      return
-    const timer = setTimeout(() => {
-      this.cancelTimer = undefined
-      void this.search()
-    }, 250)
-    this.cancelTimer = () => clearTimeout(timer)
-  }
-
-  private async search(): Promise<void> {
-    const result: Results = { term: this.term, items: [] }
-    this.live = result
-    const response = await this.load({
-      directory: this.directory,
-      mode: "search",
-      term: result.term,
-    })
-    if (this.live !== result) return
-    const output = this.output(response)
-    if (output) result.items = output.items
-    else this.live = undefined
-  }
-
-  private async refresh(): Promise<void> {
-    const mode = this.snapshot ? "refresh" : "cached"
-    const request = this.load({
+  private loadIndex(): void {
+    const mode = this.index.phase === "ready" ? "refresh" : "cached"
+    const request = {
       directory: this.directory,
       mode,
       term: "",
-    })
-    this.pending = request
-    const response = await request
-    if (this.pending !== request) return
-    this.pending = undefined
-    this.resetLive()
-    this.snapshot = this.output(response)
-    if (!this.snapshot) return
-    if (mode === "cached" && this.snapshot.expires <= Date.now()) {
-      return this.refresh()
+    } satisfies Lookup
+    this.cancelLive()
+    this.index = { phase: "loading", request, items: this.index.items }
+    this.dispatch(this.index)
+  }
+
+  private cancelLive(): void {
+    if (this.live.phase === "waiting") this.live.cancel()
+    this.live = { phase: "idle" }
+  }
+
+  private changeTerm(term: string): void {
+    if (this.live.phase !== "failed") this.cancelLive()
+    this.term = term
+  }
+
+  private canSearch(): boolean {
+    if (this.live.phase === "failed") return Date.now() >= this.live.retryAt
+    return this.live.phase === "idle"
+  }
+
+  private schedule(count: number): void {
+    if (this.index.phase !== "ready" || count >= Search.MIN_LOCAL_RESULTS)
+      return
+    if (!this.term || this.term.length > Search.MAX_TERM_LENGTH) return
+    if (!this.canSearch()) return
+    const timer = setTimeout(() => this.loadLive(), Search.DEBOUNCE_MS)
+    this.live = { phase: "waiting", cancel: () => clearTimeout(timer) }
+  }
+
+  private loadLive(): void {
+    this.live = {
+      phase: "loading",
+      request: { directory: this.directory, mode: "search", term: this.term },
+      items: [],
     }
-    this.schedule(this.matches().length)
+    this.dispatch(this.live)
+  }
+
+  private dispatch(loading: Loading): void {
+    this.source.load(loading.request).then(
+      (reply) => this.complete(loading, reply),
+      () =>
+        this.complete(loading, {
+          ok: false,
+          error: "Could not reach the GitHub mentions plugin.",
+        }),
+    )
+  }
+
+  private complete(loading: Loading, reply: Reply): void {
+    if (this.index !== loading && this.live !== loading) return
+    const output = reply.json?.output
+    if (!reply.ok || !output) {
+      this.fail(loading, reply.error ?? "Invalid GitHub mentions response.")
+      return
+    }
+    if (loading === this.live) {
+      this.live = { phase: "ready", items: output.items }
+      return
+    }
+    this.acceptIndex(loading.request.mode, output)
+  }
+
+  private acceptIndex(mode: Request["mode"], output: Snapshot): void {
+    this.index = {
+      phase: "ready",
+      items: output.items,
+      expires: output.expires,
+    }
+    if (mode === "cached" && this.needsLoad()) {
+      this.loadIndex()
+      return
+    }
+    const matches = this.matches()
+    this.schedule(matches.length)
+  }
+
+  private fail(loading: Loading, message: string): void {
+    const retryAt = Date.now() + Search.RETRY_MS
+    if (loading === this.live) this.live = { phase: "failed", retryAt }
+    else this.index = { phase: "failed", retryAt, items: [] }
+    this.source.failed(message)
   }
 }

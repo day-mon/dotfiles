@@ -1,0 +1,6 @@
+{
+  "categories": { "correctness": "off" },
+  "rules": {
+    "max-lines": ["warn", { "max": 500, "skipBlankLines": true, "skipComments": true }]
+  }
+}

@@ -21,24 +21,31 @@ export class Mentions extends Context.Service<
     readonly list: (request: Request) => Effect.Effect<Snapshot, GitHubError>
   }
 >()("github-mentions/Mentions") {
+  private static readonly SNAPSHOT_TTL_MS = 120_000
+  private static readonly CACHE_CAPACITY = 64
+  private static readonly SEARCH_TTL = "30 seconds"
+
   static layer(storage: Pick<Plugin.Context["storage"], "get" | "set">) {
+    const ttl = this.SNAPSHOT_TTL_MS
+    const capacity = this.CACHE_CAPACITY
+    const searchTTL = this.SEARCH_TTL
     return Layer.effect(
-      Mentions,
-      Effect.gen(function* () {
+      this,
+      Effect.gen({ self: this }, function* () {
         const github = yield* GitHub
         const fetch = Effect.fn("Mentions.fetch")(function* (lookup: Lookup) {
           const items = yield* github.list(lookup)
           const snapshot = {
             items,
-            expires: (yield* Clock.currentTimeMillis) + 120_000,
+            expires: (yield* Clock.currentTimeMillis) + ttl,
           }
           if (!lookup.term) yield* storage.set(lookup.key, snapshot)
           return snapshot
         })
         const requests = yield* Cache.makeWith(fetch, {
-          capacity: 64,
+          capacity,
           timeToLive: (exit, lookup) =>
-            Exit.isSuccess(exit) && lookup.term ? "30 seconds" : 0,
+            Exit.isSuccess(exit) && lookup.term ? searchTTL : 0,
         })
         const list = Effect.fn("Mentions.list")(function* ({
           kind,
@@ -69,7 +76,7 @@ export class Mentions extends Context.Service<
             }),
           )
         })
-        return Mentions.of({ list })
+        return this.of({ list })
       }),
     )
   }

@@ -1,9 +1,14 @@
 {
-  "extends": "@opencode/plugin/gui-experimental/tsconfig.json",
   "compilerOptions": {
-    "erasableSyntaxOnly": true,
+    "target": "ES2024",
+    "paths": { "@/*": ["./*"] },
+    "module": "Preserve",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "types": ["bun", "@opencode/plugin/gui-experimental/opencode.d.ts"],
+    "skipLibCheck": true,
     "noUncheckedIndexedAccess": true,
-    "skipLibCheck": true
+    "noEmit": true
   },
-  "include": ["gui/**/*.ts", "contracts/**/*.ts"]
+  "include": ["server/**/*.ts", "tests/**/*.ts", "contracts/**/*.ts", "lint/**/*.ts", "oxlint.config.mts"]
 }

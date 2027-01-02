@@ -12,15 +12,18 @@
   },
   "scripts": {
     "test": "bun --bun vitest run",
-    "lint": "oxlint --max-warnings 0 gui server contracts tests",
-    "typecheck": "tsc --noEmit && tsc -p server --noEmit"
+    "lint": "oxlint --type-aware --max-warnings 0 gui server contracts tests oxlint.config.mts lint && oxlint -c oxlint.size.json gui server contracts lint",
+    "typecheck": "tsc --noEmit && tsc -p gui --noEmit"
   },
   "devDependencies": {
+    "@day-mon/oxlint-config": "1.0.2",
     "@effect/vitest": "4.1.0",
     "@opencode/plugin": "2.7.0",
+    "@oxlint/plugins": "1.99.0",
     "@types/bun": "1.4.5",
     "effect": "4.1.0",
     "oxlint": "1.99.0",
+    "tsrs": "7.1.0",
     "typescript": "7.1.2",
     "vitest": "5.1.2"
   },

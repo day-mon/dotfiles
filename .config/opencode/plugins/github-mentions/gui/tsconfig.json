@@ -1,0 +1,13 @@
+{
+  "extends": "@opencode/plugin/gui-experimental/tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["../*"],
+      "@opencode/plugin": ["../node_modules/@opencode/plugin/gui-experimental/types/plugin.d.ts"]
+    },
+    "erasableSyntaxOnly": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true
+  },
+  "include": ["**/*.ts"]
+}

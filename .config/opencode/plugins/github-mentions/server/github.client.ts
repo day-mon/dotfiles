@@ -2,6 +2,7 @@ import { Context, Effect, Layer, Schema, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { Failure, Items, type Kind } from "../contracts/github"
 
+// oxlint-disable-next-line day-mon-result/no-error-subclass -- Effect's TaggedError is the native tagged failure for this runtime.
 export class GitHubError extends Schema.TaggedError<GitHubError>()(
   "GitHubError",
   {
@@ -23,8 +24,6 @@ export interface Query {
   readonly term: string
 }
 
-const fields = "number,title,url,author,state"
-
 export class GitHub extends Context.Service<
   GitHub,
   {
@@ -34,10 +33,18 @@ export class GitHub extends Context.Service<
     readonly list: (query: Query) => Effect.Effect<Items, GitHubError>
   }
 >()("github-mentions/GitHub") {
+  private static readonly FIELDS = "number,title,url,author,state"
+  private static readonly SEARCH_LIMIT = "10"
+  private static readonly LIST_LIMIT = "100"
+
   static layer(directory: string) {
+    const fields = this.FIELDS
+    const searchLimit = this.SEARCH_LIMIT
+    const listLimit = this.LIST_LIMIT
+    const decodeError = Effect.mapError(this.decodeError)
     return Layer.effect(
-      GitHub,
-      Effect.gen(function* () {
+      this,
+      Effect.gen({ self: this }, function* () {
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
         const run = Effect.fn("GitHub.run")(
           function* (args: string[]) {
@@ -96,7 +103,7 @@ export class GitHub extends Context.Service<
               Schema.decodeUnknownEffect(Schema.fromJsonString(Identity)),
             ),
             Effect.map(({ data }) => data),
-            Effect.mapError(GitHub.decodeError),
+            decodeError,
           )
 
         const list = Effect.fn("GitHub.list")(function* ({
@@ -105,7 +112,7 @@ export class GitHub extends Context.Service<
           url,
         }: Query) {
           const literal = `"${term.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`
-          const limit = term ? "10" : "100"
+          const limit = term ? searchLimit : listLimit
           const raw = yield* run(
             kind === "issue"
               ? [
@@ -141,16 +148,17 @@ export class GitHub extends Context.Service<
           return yield* Schema.decodeUnknownEffect(
             Schema.fromJsonString(Items),
           )(raw)
-        }, Effect.mapError(GitHub.decodeError))
-        return GitHub.of({ identity, list })
+        }, decodeError)
+        return this.of({ identity, list })
       }),
     )
   }
 
   private static decodeError(
+    this: void,
     cause: Schema.SchemaError | GitHubError,
   ): GitHubError {
-    return cause._tag === "GitHubError"
+    return cause instanceof GitHubError
       ? cause
       : new GitHubError({ reason: "response", cause })
   }
