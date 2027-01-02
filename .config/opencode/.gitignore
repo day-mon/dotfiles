@@ -2,3 +2,5 @@ package*.json
 !plugins/grep-find-guard/package.json
 node_modules
 bun.lock
+!plugins/github-mentions/package.json
+!plugins/github-mentions/bun.lock

@@ -1,0 +1,8 @@
+#:schema node_modules/@opencode/plugin/gui-experimental/plugin.schema.json
+id = "opencode-github-mentions"
+name = "GitHub mentions"
+version = "0.1.0"
+contract = "1.22"
+entry = "gui/init.ts"
+capabilities = ["server-rpc"]
+description = "Mention your pull requests, requested reviews and repository issues."
